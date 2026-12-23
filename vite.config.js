@@ -39,7 +39,6 @@ export default defineConfig({
       },
     },
   ],
-  publicDir: "../public",
   build: {
     rolldownOptions: {
       input: {
