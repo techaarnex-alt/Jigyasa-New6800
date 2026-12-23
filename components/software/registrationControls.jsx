@@ -1,0 +1,40 @@
+﻿import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import {
+  registrationBlockOptions,
+  registrationPlotPicker,
+} from "./Registration.jsx";
+import { replaceOptions } from "./viewProps.jsx";
+
+const pickerEvent = "staff:registration-plot-picker";
+
+export function RegistrationPicker({ initial }) {
+  const target = useRef(null);
+  const [data, setData] = useState(initial);
+
+  useEffect(() => {
+    const form = target.current.closest("form");
+    const update = (event) => flushSync(() => setData(event.detail));
+    form.addEventListener(pickerEvent, update);
+    return () => form.removeEventListener(pickerEvent, update);
+  }, []);
+
+  return (
+    <div ref={target} className="registration-picker-container">
+      {registrationPlotPicker(data)}
+    </div>
+  );
+}
+
+export function updateRegistrationPicker(form, project, block) {
+  if (block === null) {
+    const select = form.querySelector("[data-registration-block]");
+    replaceOptions(select, registrationBlockOptions(project));
+    block = select.value;
+  }
+  form.dispatchEvent(
+    new CustomEvent(pickerEvent, {
+      detail: { project, block, plotNumber: "" },
+    }),
+  );
+}

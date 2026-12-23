@@ -1,0 +1,5 @@
+@reference "tailwindcss";
+
+.jit-navrow { @apply flex items-center justify-between; }
+.jit-brand { @apply flex items-center gap-[12px]; }
+.jit-navlinks { @apply flex items-center; }

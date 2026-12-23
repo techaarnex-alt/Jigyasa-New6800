@@ -1,0 +1,34 @@
+@import "tailwindcss/theme.css" layer(theme);
+
+:root{--ink:#172B22;--pine:#093B24;--paper:#FFFFFF;--paper-2:#EFF6F1;--gold:#10532A;--gold-deep:#093B24;--accent:#E8AE2C;--line:#DFE8E2;--muted:#64748B;}
+*{@apply box-border;} body{@apply m-0;font-family:'Inter',sans-serif;color:var(--ink);background:var(--paper);line-height:1.6;}
+h1,h2,h3{font-family:'Manrope',sans-serif;color:var(--pine);@apply m-0 font-medium;}
+a{color:inherit;@apply no-underline;}
+.wrap{max-width:900px;@apply mx-auto my-0;padding:0 28px;}
+header.top{background:var(--paper);border-bottom:1px solid var(--line);}
+.toprow{@apply flex items-center justify-between;padding:16px 0;}
+.brand{@apply flex items-center gap-[10px];font-family:'Manrope',sans-serif;font-size:17px;color:var(--pine);@apply font-semibold;}
+.back{font-size:13.5px;@apply font-semibold;color:var(--pine);border:1px solid var(--line);padding:8px 14px;border-radius:3px;}
+.hero{background:var(--pine);color:var(--paper);padding:56px 0 44px;}
+.kicker{font-size:12.5px;color:#E8AE2C;@apply font-semibold;letter-spacing:.02em;@apply mb-[10px];}
+.hero h1{color:var(--paper);font-size:clamp(1.7rem,3.4vw,2.4rem);max-width:22ch;}
+.hero p{color:#E2EEE8;@apply mt-[14px];font-size:15.5px;max-width:60ch;}
+main{padding:48px 0 64px;}
+.section-note{background:var(--paper-2);border-left:3px solid var(--accent);padding:16px 20px;font-size:13.5px;color:var(--muted);@apply mb-[32px];}
+.internal-note{background:#FFF8E6;border:1px solid #F0D48A;padding:18px 20px;font-size:13.5px;color:#6B4E0A;@apply mb-[28px];}
+.grid{@apply grid;grid-template-columns:1fr 1fr;@apply gap-[20px] mt-[8px];}
+.card{border:1px solid var(--line);padding:20px;background:var(--paper);}
+.card h3{font-size:15.5px;@apply mb-[8px];} .card p{font-size:13.5px;color:var(--muted);@apply m-0;}
+.cta{@apply mt-[40px];padding:28px;background:var(--paper-2);border:1px solid var(--line);@apply flex justify-between items-center gap-[20px] flex-wrap;}
+.cta p{@apply m-0;font-size:14.5px;} .btnx{@apply inline-flex;padding:11px 22px;background:var(--accent);color:var(--pine);@apply font-bold;font-size:13.5px;border-radius:6px;}
+footer{border-top:1px solid var(--line);padding:22px 0;font-size:12px;color:var(--muted);}
+
+@media(max-width:640px){
+  .wrap{padding-inline:16px;overflow-wrap:anywhere;}
+  .toprow{gap:12px;}
+  .back{flex:none;display:inline-flex;align-items:center;min-height:44px;}
+  .hero{padding:36px 0;}
+  .grid{grid-template-columns:minmax(0,1fr);}
+  .cta{padding:18px;}
+  .btnx{min-height:44px;align-items:center;}
+}

@@ -1,0 +1,111 @@
+import SalesCommission from "./SalesCommission.jsx";
+import { modules, state, salesModuleIds } from "./state.js";
+import { renderScreen } from "./surface.js";
+import { PasswordPage } from "./ProjectStatus.jsx";
+import {
+  canUseModule,
+  isAdmin,
+  permittedModule,
+  requestedModuleFromUrl,
+  navigateTo,
+} from "./navigation.js";
+import { salesModulePrefix, salesSections } from "./SalesCommissionViews.jsx";
+import { StaffLayout } from "./Layout.jsx";
+import { asText } from "./viewProps.jsx";
+import { api, showNotice } from "./session.js";
+import { Dashboard } from "./HomeScreens.jsx";
+import { Module } from "./Records.jsx";
+import { boot } from "./boot.js";
+import { renderLogin } from "./SessionScreens.jsx";
+
+function renderApp() {
+  const module = modules.find((item) => item.id === state.active);
+  if (state.user?.role === "Sales Agent" && state.user.mustChangePassword) {
+    renderScreen(<PasswordPage />);
+    return;
+  }
+  if (state.active === "change-password") {
+    renderScreen(<PasswordPage />);
+    return;
+  }
+  const salesSection =
+    salesModuleIds.includes(state.active) && canUseModule(module)
+      ? state.active.slice(salesModulePrefix.length)
+      : state.user?.role === "Sales Agent"
+        ? "overview"
+        : "";
+  if (salesSection) {
+    const title =
+      state.user?.role === "Sales Agent" && salesSection === "overview"
+        ? "Sales Partner Dashboard"
+        : salesSections[salesSection];
+    renderScreen(
+      <StaffLayout>
+        <section className="page-head">
+          <div>
+            <div className="eyebrow">{"PARTNER MANAGEMENT"}</div>
+            <h1>{asText(title)}</h1>
+          </div>
+        </section>
+        <SalesCommission
+          section={salesSection}
+          admin={isAdmin()}
+          api={api}
+          notify={showNotice}
+        />
+      </StaffLayout>,
+    );
+    return;
+  }
+  if (state.active !== "dashboard" && !canUseModule(module)) {
+    state.active = "dashboard";
+    state.selectedId = "";
+  }
+  renderScreen(
+    state.active === "dashboard" ? <Dashboard /> : <Module module={module} />,
+  );
+}
+
+async function loadDashboard({ restoreSession = false } = {}) {
+  state.active = "dashboard";
+  state.selectedId = "";
+  state.search = "";
+  renderScreen(
+    <div className="login-wrap">
+      <div className="login-card">
+        <div className="eyebrow">LOADING SOFTWARE</div>
+        <h2>Opening your dashboard</h2>
+        <p>Your latest saved records are being loaded.</p>
+      </div>
+    </div>,
+  );
+  try {
+    const result = await api(
+      "/api/records",
+      {},
+      { redirectOnUnauthorized: false },
+    );
+    state.records = result.records;
+    state.activity = result.activity || [];
+    state.user = result.user;
+    state.users = isAdmin()
+      ? (await api("/api/users", {}, { redirectOnUnauthorized: false })).users
+      : [];
+    state.active = permittedModule(requestedModuleFromUrl());
+    if (state.active !== requestedModuleFromUrl())
+      navigateTo(state.active, { replace: true });
+    renderApp();
+  } catch (error) {
+    state.token = "";
+    state.user = null;
+    localStorage.removeItem("jigyasa-session");
+    if (error.status === 401 && restoreSession) return boot();
+    renderLogin(
+      error.status === 401
+        ? error.message
+        : `The dashboard could not be loaded. ${error.message}`,
+    );
+  }
+}
+
+export { renderApp, loadDashboard };

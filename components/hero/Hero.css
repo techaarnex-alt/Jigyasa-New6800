@@ -1,0 +1,6 @@
+@reference "tailwindcss";
+
+.jit-hero { @apply relative overflow-hidden; }
+.jit-hero-grid { @apply relative flex items-center; }
+.jit-hero-actions, .jit-hero-controls { @apply flex items-center; }
+.jit-hero-slide { @apply absolute inset-0; }

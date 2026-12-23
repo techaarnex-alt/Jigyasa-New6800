@@ -1,0 +1,6 @@
+@reference "tailwindcss";
+
+.jit-section { @apply relative; }
+.jit-gallery, .jit-amen-grid, .jit-steps, .jit-projects-list { @apply grid; }
+.jit-projects-list, .jit-why-list { @apply gap-[20px]; }
+.jit-partner-role, .jit-why-row { @apply flex; }

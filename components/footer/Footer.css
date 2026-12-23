@@ -1,0 +1,4 @@
+@reference "tailwindcss";
+
+.jit-footer { @apply relative; }
+.jit-foot-cta, .jit-foot-cta-actions { @apply flex; }

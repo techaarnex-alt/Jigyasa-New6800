@@ -1,0 +1,6 @@
+@reference "tailwindcss";
+
+.jit-contact-grid { @apply grid; }
+.jit-form { @apply relative; }
+.jit-field { @apply grid; }
+.jit-map-frame { @apply overflow-hidden; }

@@ -1,0 +1,11 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "./public-site.css";
+@import "tailwindcss/utilities";
+@source not "../software";
+@source not "../features/sales-commission";
+@source not "../components/software";
+
+/* Shared Tailwind entry. Component-specific visual rules live beside the section. */
+body {
+  @apply m-0;
+}
