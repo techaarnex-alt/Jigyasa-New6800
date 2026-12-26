@@ -12,6 +12,7 @@ function documentStyles(type) {
 
 const amountStyles = documentStyles("amount");
 
+export const eReceiptStyles = documentStyles("e-receipt");
 export const receiptStyles = documentStyles("receipt") + amountStyles;
 export const recordStyles = documentStyles("record") + amountStyles;
 export const allotmentStyles = documentStyles("allotment") + amountStyles;

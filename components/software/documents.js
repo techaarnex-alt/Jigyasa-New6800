@@ -66,36 +66,6 @@ function finishDocument(popup, footer) {
   popup.print();
 }
 
-function downloadPaymentReceipt(id) {
-  const record = state.records.find(
-    (item) => item.id === id && item.module === "registration",
-  );
-  if (!record)
-    return showNotice("This registration could not be found.", "error");
-  const data = registrationData(record),
-    payment = registrationPaymentDetails(record, data);
-  if (!(payment.receivedAmount > 0))
-    return showNotice(
-      "Add a received amount before creating a payment receipt.",
-      "error",
-    );
-  const popup = documentWindow(
-    `Payment Receipt ${data.formNumber || record.id}`,
-  );
-  if (!popup) return;
-  const plotLabel = [
-    data.project,
-    data.block,
-    data.plotNumber ? `Plot ${data.plotNumber}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  popup.document.write(
-    `<header class="head"><div><div class="brand">JIGYASA GROUP OF COMPANIES</div><div class="sub">Payment acknowledgement</div></div><div class="meta">Receipt no. ${esc(`REC-${record.id}`)}<br>Date ${esc(data.bookingDate || todayInputValue())}</div></header><h1 class="title">Payment Receipt</h1><p>Received with thanks from <strong>${registrationPdfValue(data.name || record.title)}</strong> towards the property described below.</p><table class="details"><tbody><tr><th>Buyer name</th><td>${registrationPdfValue(data.name || record.title)}</td></tr><tr><th>Mobile number</th><td>${registrationPdfValue(data.mobile || record.contact)}</td></tr><tr><th>Property</th><td>${registrationPdfValue(plotLabel)}</td></tr><tr><th>Amount received</th><td class="amount">${printMoneyHtml(payment.receivedAmount)}</td></tr><tr><th>Payment mode</th><td>${registrationPdfValue(data.paymentMode)}</td></tr><tr><th>Property value</th><td>${payment.totalAmount ? printMoneyHtml(payment.totalAmount) : "—"}</td></tr><tr><th>Payment status</th><td>${registrationPdfValue(payment.paymentStatus || "Booking payment received")}</td></tr><tr><th>Reference / form no.</th><td>${registrationPdfValue(data.formNumber || record.id)}</td></tr></tbody></table><p>This receipt confirms the payment recorded above. It does not by itself transfer ownership of the property.</p><div class="sign"><div>Authorised Signatory<br>Jigyasa Group Of Companies</div></div>`,
-  );
-  finishDocument(popup, `Receipt ${esc(`REC-${record.id}`)}`);
-}
-
 function downloadPaymentNoc(id) {
   const record = state.records.find(
     (item) => item.id === id && item.module === "registration",
@@ -261,6 +231,5 @@ export {
   registrationPaymentDetails,
   downloadRegistrationPdf,
   downloadAllotmentLetter,
-  downloadPaymentReceipt,
   downloadPaymentNoc,
 };

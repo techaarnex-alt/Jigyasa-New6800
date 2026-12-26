@@ -3,22 +3,18 @@ import {
   asText,
   staffChild,
   staffList,
-  StaffSelect,
   staffText,
-  staffAttributes,
 } from "./viewProps.jsx";
 import { esc } from "./session.js";
 import { state } from "./state.js";
 import { shortDate } from "./Dashboard.jsx";
 import {
   operationsTable,
-  formatOperationsMoney,
   renderOperations,
 } from "./OperationsViews.jsx";
 import {
   todayInputValue,
 } from "./Registration.jsx";
-import { plotRecords, plotData, normalizePlotStatus } from "./Plots.jsx";
 import { isAdmin } from "./navigation.js";
 import { StaffLayout } from "./Layout.jsx";
 
@@ -52,45 +48,6 @@ function OperationsPage({ module }) {
     );
   } else if (module.id === "customer-ledger") {
     content = <BuyerLedger />;
-  } else if (module.id === "project-report") {
-    const statuses = [
-      "Available",
-      "Booked",
-      "Sold",
-      "Hold",
-      "Free",
-      "Cancelled",
-    ];
-    const groups = new Map();
-    for (const record of plotRecords()) {
-      const data = plotData(record);
-      const project = data.project || "Unassigned",
-        block = data.block || "Unassigned";
-      const key = JSON.stringify([project, block]);
-      if (!groups.has(key))
-        groups.set(key, {
-          project,
-          block,
-          total: 0,
-          counts: Object.fromEntries(statuses.map((status) => [status, 0])),
-        });
-      const group = groups.get(key),
-        status = normalizePlotStatus(data.status || record.status);
-      group.total++;
-      if (Object.hasOwn(group.counts, status)) group.counts[status]++;
-    }
-    const rows = Array.from(groups.values(), (group) => [
-      group.project,
-      group.block,
-      group.total,
-      ...statuses.map((status) => group.counts[status]),
-    ]);
-    content = operationsTable(
-      "Plot inventory",
-      ["Project", "Block", "Total", ...statuses],
-      renderRows(rows),
-      esc,
-    );
   } else {
     content = renderOperations(
       module.id,

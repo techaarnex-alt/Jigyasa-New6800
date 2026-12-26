@@ -1285,9 +1285,9 @@ h3 {
   @apply cursor-pointer;
 }
 .registration-plot.available {
-  background: #ddf3e4;
-  border-color: #51a66a;
-  color: #146b35;
+  background: #1b7f45;
+  border-color: #146b38;
+  color: #fff;
 }
 .registration-plot.available.selected {
   outline: 2px solid var(--accent);
@@ -1296,9 +1296,9 @@ h3 {
 .registration-plot.booked,
 .registration-plot.sold,
 .registration-plot.cancelled {
-  background: #fbe1e1;
-  border-color: #d56a6a;
-  color: #a02727;
+  background: #c62f2f;
+  border-color: #a02222;
+  color: #fff;
   @apply cursor-not-allowed;
 }
 .registration-plot.hold {
@@ -1434,6 +1434,16 @@ h3 {
 }
 .plot-field.full {
   grid-column: 1 / -1;
+}
+.plot-batch-fields {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.plot-batch-fields legend {
+  padding: 0 6px;
+  font-size: 14px;
 }
 .plot-field input,
 .plot-field select,
@@ -1618,6 +1628,9 @@ h3 {
 .project-status-table {
   margin-top: 0;
 }
+.project-status-table + .panel {
+  margin-top: 24px;
+}
 .project-status-table .plot-table {
   min-width: 0;
   table-layout: fixed;
@@ -1732,14 +1745,14 @@ h3 {
   transform: translateY(-1px);
 }
 .plot-cell.available {
-  border-color: #adc6b5;
-  background: #eef7f0;
-  color: #28523b;
+  border-color: #146b38;
+  background: #1b7f45;
+  color: #fff;
 }
 .plot-cell.booked {
-  border-color: #dec98a;
-  background: #fff8de;
-  color: #8a6500;
+  border-color: #a02222;
+  background: #c62f2f;
+  color: #fff;
 }
 .plot-cell.sold {
   border-color: #b9c9da;
@@ -1757,9 +1770,10 @@ h3 {
   color: #28606a;
 }
 .plot-cell.cancelled {
-  border-color: #ddbdbd;
-  background: #fff4f4;
-  color: var(--danger);
+  border: 1px dashed #a3aab2;
+  background: #f4f5f6;
+  color: #6b7280;
+  text-decoration: line-through;
 }
 .plot-empty-block {
   color: var(--muted);
@@ -1780,10 +1794,10 @@ h3 {
   background: var(--accent);
 }
 .plot-legend i.available {
-  background: #5b9d70;
+  background: #1b7f45;
 }
 .plot-legend i.booked {
-  background: #d9a404;
+  background: #c62f2f;
 }
 .plot-legend i.sold {
   background: var(--accent);
@@ -1795,7 +1809,7 @@ h3 {
   background: #4d98a2;
 }
 .plot-legend i.cancelled {
-  background: var(--danger);
+  background: #b6bcc4;
 }
 @media (max-width: 800px) {
   .registration-banner {
@@ -2618,6 +2632,67 @@ h3 {
   background: #eef2f7;
   color: #475569;
 }
+.status.available {
+  background: #1b7f45;
+  color: #fff;
+}
+.status.booked {
+  background: #c62f2f;
+  color: #fff;
+}
+/* Plot number, size and status shown while the mouse is over a plot */
+[data-plot-tip] {
+  position: relative;
+}
+[data-plot-tip]:hover::after,
+[data-plot-tip]:focus-visible::after {
+  content: attr(data-plot-tip);
+  position: absolute;
+  z-index: 20;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: 240px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #17231c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: left;
+  white-space: pre-line;
+  pointer-events: none;
+}
+/* Keeps the box inside the window: near the right edge it opens to the left */
+@supports (anchor-name: --plot-tip) and (position-try-fallbacks: flip-inline) {
+  [data-plot-tip]:hover,
+  [data-plot-tip]:focus-visible {
+    transform: none;
+    anchor-name: --plot-tip;
+  }
+  [data-plot-tip]:focus-visible:not(:hover)::after {
+    content: none;
+  }
+  [data-plot-tip]:hover::after {
+    position: fixed;
+    position-anchor: --plot-tip;
+    bottom: auto;
+    left: auto;
+    position-area: top span-right;
+    margin-bottom: 6px;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+}
+/* Plot colours: available is green, booked is red */
+.plot-count-available {
+  color: #146b35;
+  font-weight: 700;
+}
+.plot-count-booked {
+  color: #a02727;
+  font-weight: 700;
+}
 
 /* Forms */
 .form-quick-actions,
@@ -3227,6 +3302,38 @@ textarea:focus {
 }
 /* End staff print */
 
+/* Staff print: e-receipt */
+@scope (html[data-print-document="e-receipt"]) {
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #111; background: #fff; font: 12px/1.6 Calibri, Carlito, Arial, sans-serif; }
+  .e-receipt { max-width: 186mm; margin: 0 auto; padding: 4mm 0; }
+  hr { margin: 14px 0; border: 0; border-top: 1.5px solid #111; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+  .logo { display: flex; align-items: center; gap: 8px; }
+  .logo > span { position: relative; width: 34px; height: 78px; overflow: hidden; }
+  .logo img { position: absolute; width: 140px; height: auto; max-width: none; left: -53px; top: -30px; }
+  .logo strong { display: block; font-size: 23px; line-height: 1.1; }
+  .logo small { display: block; text-align: right; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; }
+  .meta { text-align: right; }
+  .legal { text-decoration: underline; font-size: 13px; }
+  h1 { width: max-content; margin: 10px auto 0; padding: 5px 22px; border: 1.5px solid #111; border-radius: 4px; font-size: 14px; letter-spacing: 0.5px; }
+  h2 { margin: 0 0 6px; font-size: 14px; text-decoration: underline; }
+  h3 { margin: 14px 0 2px; font-size: 14px; }
+  .customer strong { font-size: 14px; }
+  .columns { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; }
+  dl { display: grid; grid-template-columns: 122px 1fr; gap: 3px 8px; align-content: start; margin: 0; }
+  dt { font-weight: 700; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .paid { display: grid; grid-template-columns: 122px 1fr; gap: 8px; margin: 0 0 3px; }
+  .welcome { margin: 0 0 12px; font-weight: 700; }
+  ol { margin: 0; padding-left: 18px; line-height: 1.45; }
+  .sign { width: max-content; margin: 18px 0 0 auto; text-align: center; font-weight: 700; break-inside: avoid; }
+  .sign span { display: block; height: 52px; }
+  footer { text-align: center; }
+}
+/* End staff print */
+
 /* Staff print: record */
 @scope (html[data-print-document="record"]) {
   body {
@@ -3315,7 +3422,7 @@ textarea:focus {
     font-size: 17pt;
     font-weight: 800;
     text-decoration-line: underline;
-    margin: 35mm 0 15mm;
+    margin: 8mm 0 6mm;
   }
   .project {
     display: grid;
@@ -3385,7 +3492,7 @@ textarea:focus {
   }
   .page-two {
     break-before: page;
-    padding-top: 25mm;
+    padding-top: 0;
   }
   .terms-heading {
     font-size: 14pt;
@@ -3570,6 +3677,7 @@ textarea:focus {
 .admin-edit { display: grid; gap: 12px; margin-top: 12px; }
 
 .linked-panel { margin-top: 20px; }
+.linked-show-all { margin-top: 16px; }
 /* ===== Visual theme: light green and gold (screen only, so printouts stay plain) ===== */
 @media screen {
   .app-shell { background: radial-gradient(1100px 480px at 100% 0%, #fff6dd 0%, transparent 60%), radial-gradient(900px 520px at 20% 0%, #e6f3ea 0%, transparent 62%), var(--canvas); }
@@ -3701,6 +3809,15 @@ textarea:focus {
 
 /* Buyers > Buyer Ledger */
 .buyer-ledger { display: grid; gap: 14px; }
+.buyer-picker { display: grid; gap: 12px; }
+.buyer-picker-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
+.buyer-picker-controls > .account-pick { flex: 1 1 280px; width: 100%; }
+.buyer-search { display: flex; flex: 1 1 360px; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.buyer-search > .plot-field { flex: 1 1 220px; min-width: 0; }
+.buyer-search-results { padding: 16px; border: 1px solid #dce7df; border-radius: 12px; background: #fff; }
+.buyer-search-results > p { margin: 0; }
+.buyer-search-results ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.buyer-search-results li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #dce7df; }
 .buyer-ledger .account-cards, .buyer-ledger .linked-panel { margin: 0; }
 .ledger-name { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--accent); text-decoration: underline; cursor: pointer; text-align: left; }
 .ledger-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: #eef1ef; color: #44534a; }
@@ -3714,7 +3831,12 @@ textarea:focus {
 .cancel-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
 .cancel-wide, .cancel-result, .cancel-actions { grid-column: 1 / -1; }
 .cancel-result { margin: 0; padding: 12px 14px; border-radius: 10px; background: #fff7df; }
+.cancel-application:not([hidden]) { display: grid; gap: 10px; }
 .cancel-actions, .ledger-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.receipt-dialog { width: min(94vw, 860px); max-width: none; padding: 20px; }
+.receipt-dialog .btn { width: auto; flex: none; white-space: nowrap; }
+.receipt-dialog h3 { margin: 18px 0 10px; }
+.receipt-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 .ledger-cancel { color: #a5241f; border-color: #e5b4b1; }
 .ledger-badge.refund-pending, .ledger-badge.to-collect { background: #fff0c7; color: #7a5200; }
 .ledger-badge.settled { background: #d9f2df; color: #14532d; }

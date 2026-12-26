@@ -72,6 +72,8 @@ function requestedModuleFromUrl() {
 function permittedModule(moduleId) {
   if (moduleId === "dashboard" || moduleId === "change-password")
     return moduleId;
+  if (moduleId === "project-report")
+    return isAdmin() ? "project-status" : "dashboard";
   const destination =
     moduleId === "partner-management"
       ? salesModulePrefix + "overview"
@@ -79,7 +81,9 @@ function permittedModule(moduleId) {
         ? ["customer-ledger", "customer-management"].find((id) =>
             canUseModule(modules.find((item) => item.id === id)),
           )
-        : moduleId;
+        : moduleId === "booking-cancellation"
+          ? "customer-ledger"
+          : moduleId;
   const module = modules.find((item) => item.id === destination);
   return module && canUseModule(module) ? destination : "dashboard";
 }
@@ -145,7 +149,7 @@ function navigationItems() {
     "franchise-partner-accounts",
     "franchise-partner-transactions",
   ]);
-  const dashboardHiddenModuleIds = new Set(["promoter"]);
+  const dashboardHiddenModuleIds = new Set(["promoter", "booking-cancellation"]);
   const hiddenManagedModuleIds = isAccount()
     ? new Set(["franchise-partners", "franchise-partner-transactions"])
     : partnerManagedModuleIds;

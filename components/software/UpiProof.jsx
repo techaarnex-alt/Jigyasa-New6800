@@ -21,7 +21,7 @@ async function loadProof(id) {
   const response = await fetch("/api/payment-proofs/" + encodeURIComponent(id), {
     headers: { Authorization: `Bearer ${state.token}` },
   });
-  if (!response.ok) throw new Error("The payment photo could not be loaded.");
+  if (!response.ok) throw new Error("The photo could not be loaded.");
   return URL.createObjectURL(await response.blob());
 }
 
@@ -96,8 +96,8 @@ export function PaymentProof({ initial }) {
   );
 }
 
-function ProofFields({ config, initial }) {
-  const saved = initial[config.key] || "";
+// Uploads the chosen photo at once and keeps its id until the form is submitted.
+export function usePhotoUpload(saved, message) {
   const [proof, setProof] = useState(saved);
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
@@ -117,7 +117,7 @@ function ProofFields({ config, initial }) {
       const result = await api("/api/payment-proofs", { method: "POST", body: JSON.stringify({ image }) });
       setProof(result.id);
       setPreview(image);
-      showNotice("Payment photo attached. Submit the form to save it.");
+      showNotice(message);
     } catch (error) {
       input.value = "";
       showNotice(error.message || "Choose a JPG or PNG photo.", "error");
@@ -126,6 +126,13 @@ function ProofFields({ config, initial }) {
       setBusy(false);
     }
   }
+
+  return { proof, preview, busy, choose };
+}
+
+function ProofFields({ config, initial }) {
+  const saved = initial[config.key] || "";
+  const { proof, preview, busy, choose } = usePhotoUpload(saved, "Payment photo attached. Submit the form to save it.");
 
   return (
     <div className="registration-fields">

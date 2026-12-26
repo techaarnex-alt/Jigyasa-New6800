@@ -11,6 +11,7 @@ import {
 function statusClass(status, kept) {
   const lower = String(status).toLowerCase();
   if (kept) return "keep";
+  if (lower === "booked") return "booked";
   if (
     lower.includes("due") ||
     lower.includes("pending") ||

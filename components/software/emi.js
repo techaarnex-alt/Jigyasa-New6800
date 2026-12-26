@@ -11,14 +11,19 @@ function addMonths(iso, count) {
 export function emiSchedule({ basicPrice, bookingAmount, bookingDate, emiMonths }) {
   const months = Number(emiMonths);
   const balance = Math.round((Number(basicPrice) || 0) * 100) - Math.round((Number(bookingAmount) || 0) * 100);
-  if (!emiTenures.includes(months) || balance <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate || "")) return null;
+  return emiTenures.includes(months) ? splitMonthly(balance, months, bookingDate) : null;
+}
+
+// Splits an amount in paise over the months; the first instalment is due one month after "start".
+export function splitMonthly(balance, months, start) {
+  if (!(months >= 1) || balance <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(start || "")) return null;
   // Whole paise; the last instalment takes the rounding difference so the total is exact.
   const each = Math.floor(balance / months);
   let remaining = balance;
   const rows = Array.from({ length: months }, (_, index) => {
     const amount = index === months - 1 ? remaining : each;
     remaining -= amount;
-    return { number: index + 1, due: addMonths(bookingDate, index + 1), amount: amount / 100, balance: remaining / 100 };
+    return { number: index + 1, due: addMonths(start, index + 1), amount: amount / 100, balance: remaining / 100 };
   });
   return { months, total: balance / 100, monthly: each / 100, rows };
 }

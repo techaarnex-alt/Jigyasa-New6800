@@ -4,6 +4,8 @@ import {
   plotRecords,
   plotBlocks,
   normalizePlotStatus,
+  plotTip,
+  plcAmountText,
   emptyPlotList,
   plotViews,
   PlotOverview,
@@ -110,9 +112,8 @@ function Pictorial() {
                                   className={
                                     "plot-cell " + staffText(status)
                                   }
-                                  title={asText(
-                                    `Plot ${data.number} — ${normalizePlotStatus(data.status)}`,
-                                  )}
+                                  data-plot-tip={plotTip(data)}
+                                  aria-label={plotTip(data)}
                                   data-action="plot-edit"
                                   data-id={asText(record.id)}
                                   data-entity="plot"
@@ -304,10 +305,10 @@ async function savePlotBlock() {
   if (!form.reportValidity()) return;
   const raw = Object.fromEntries(new FormData(form));
   const name = raw.name.trim();
-  const quantity = raw.id ? 0 : plotQuantity(raw.quantity, 0);
+  const plots = raw.id ? [] : buildBatchPlots(raw, raw.project, name);
   await savePlotInventory([
     { id: raw.id, entity: "block", project: raw.project, name, description: raw.description },
-    ...initialPlots(raw.project, name, quantity),
+    ...plots,
   ]);
   state.selectedId = "";
   state.plotContext = { project: raw.project, block: "" };
@@ -317,16 +318,33 @@ async function savePlotBlock() {
   showNotice(
     raw.id
       ? "Block updated and shown below."
-      : quantity
-        ? `Block saved with ${quantity} available plot${quantity === 1 ? "" : "s"}.`
+      : plots.length
+        ? `Block saved with ${plots.length} plot${plots.length === 1 ? "" : "s"}.`
         : "Block saved. Use Add plot beside the block to continue.",
   );
 }
 
-async function savePlots() {
-  const form = document.getElementById("plotForm");
-  if (!form.reportValidity()) return;
-  const raw = Object.fromEntries(new FormData(form));
+function buildBatchPlots(raw, project, block) {
+  if (raw.quantity === "0") return [];
+  const projectNames = plotProjects().map((record) => plotData(record).name || record.title);
+  const savedProject = projectNames.find((name) => name.toLowerCase() === project.toLowerCase()) || project;
+  const blockNames = plotBlocks(savedProject).map((record) => plotData(record).name || record.title);
+  const savedBlock = blockNames.find((name) => name.toLowerCase() === block.toLowerCase()) || block;
+  const quantity = plotQuantity(raw.quantity, 0);
+  const available = raw.availableCount === "" || raw.availableCount == null ? quantity : Number(raw.availableCount);
+  if (!Number.isInteger(available) || available < 0 || available > quantity)
+    throw new Error(`Available plots must be a whole number from 0 to ${quantity}.`);
+  const shared = { ...raw, id: "", project: savedProject, block: savedBlock, notes: raw.plotNotes };
+  // The first plot numbers are available; the rest take the chosen status and buyer.
+  const free = { ...shared, status: "Available", buyerName: "", buyerMobile: "", bookingAmount: "", bookingDate: "", paymentStatus: "" };
+  return [
+    ...buildPlotEntries(free, quantity).slice(0, available),
+    ...(available < quantity ? buildPlotEntries({ ...shared, status: raw.plotStatus }, quantity).slice(available) : []),
+  ];
+}
+
+function buildPlotEntries(raw, quantity) {
+  if (!quantity) return [];
   const width = Number(raw.width),
     height = Number(raw.height),
     area = width * height;
@@ -338,16 +356,11 @@ async function savePlots() {
     !String(raw.buyerName || "").trim()
   )
     throw new Error("Enter the buyer name for a booked or sold plot.");
-  const editing = Boolean(raw.id);
-  const quantity =
-    editing || raw.single === "true"
-      ? 1
-      : plotQuantity(raw.quantity);
   const existing = plotRecords();
   const block = raw.block || "";
-  let firstNumber = raw.number.trim();
+  let firstNumber = String(raw.number || "").trim();
   if (!firstNumber) {
-    if (editing || raw.single === "true") throw new Error("Enter a plot number.");
+    if (raw.id || raw.single === "true") throw new Error("Enter a plot number.");
     let lastNumber = 0n;
     for (const record of existing) {
       const plot = plotData(record);
@@ -366,38 +379,49 @@ async function savePlots() {
     area: area ? String(area) : "",
     commissionSource: previous.commissionSource,
   });
-  const plots = numbers.map((number) => ({
-      id: raw.id,
-      entity: "plot",
-      project: raw.project,
-      block,
-      number,
-      width: raw.width,
-      height: raw.height,
-      area: area ? String(area) : "",
-      type: raw.type,
-      quantity: "1",
-      rate: raw.rate,
-      plc: raw.plc,
-      plcPercent: raw.plc === "Yes" ? raw.plcPercent || "0" : "0",
-      companyRate: raw.companyRate,
-      partnerId: raw.partnerId || "",
-      partnerPercent: raw.partnerPercent || "0",
-      buyerName: raw.buyerName || "",
-      buyerMobile: raw.buyerMobile || "",
-      bookingAmount: raw.bookingAmount || "",
-      bookingDate: raw.bookingDate || "",
-      paymentStatus: raw.paymentStatus || "Not applicable",
-      basicValue: String(financial.basicValue),
-      plcAmount: String(financial.plcAmount),
-      saleValue: String(financial.saleValue),
-      companyValue: String(financial.companyValue),
-      partnerCommission: String(financial.partnerCommission),
-      netMargin: String(financial.netMargin),
-      status,
-      notes: raw.notes || "",
+  return numbers.map((number) => ({
+    id: raw.id,
+    entity: "plot",
+    project: raw.project,
+    block,
+    number,
+    width: raw.width,
+    height: raw.height,
+    area: area ? String(area) : "",
+    type: raw.type,
+    facing: String(raw.facing || "").trim(),
+    quantity: "1",
+    rate: raw.rate,
+    plc: raw.plc,
+    plcPercent: raw.plc === "Yes" ? raw.plcPercent || "0" : "0",
+    companyRate: raw.companyRate,
+    partnerId: raw.partnerId || "",
+    partnerPercent: raw.partnerPercent || "0",
+    buyerName: raw.buyerName || "",
+    buyerMobile: raw.buyerMobile || "",
+    bookingAmount: raw.bookingAmount || "",
+    bookingDate: raw.bookingDate || "",
+    paymentStatus: raw.paymentStatus || "Not applicable",
+    basicValue: String(financial.basicValue),
+    plcAmount: String(financial.plcAmount),
+    saleValue: String(financial.saleValue),
+    companyValue: String(financial.companyValue),
+    partnerCommission: String(financial.partnerCommission),
+    netMargin: String(financial.netMargin),
+    status,
+    notes: raw.notes || "",
   }));
+}
+
+async function savePlots() {
+  const form = document.getElementById("plotForm");
+  if (!form.reportValidity()) return;
+  const raw = Object.fromEntries(new FormData(form));
+  const editing = Boolean(raw.id);
+  const quantity = editing || raw.single === "true" ? 1 : plotQuantity(raw.quantity);
+  const plots = buildPlotEntries(raw, quantity);
   await savePlotInventory(plots);
+  const [{ block, status, number: firstNumber }] = plots;
   state.selectedId = "";
   state.plotContext = { project: raw.project, block };
   state.plotView = status.toLowerCase();
@@ -420,12 +444,17 @@ function updatePlotArea(form) {
   updatePlotFinancials(form);
 }
 
-function updatePlotFinancials(form) {
+function updatePlotFinancials(form, changed) {
   if (!form) return;
+  // A PLC percentage means PLC applies; choosing No clears the percentage.
+  if (changed?.name === "plcPercent" && Number(changed.value) > 0) form.elements.plc.value = "Yes";
+  if (changed?.name === "plc" && changed.value === "No") form.elements.plcPercent.value = "";
   const raw = Object.fromEntries(new FormData(form));
   const financial = plotFinancials({ ...raw, area: "" });
   const area = form.querySelector("[data-plot-area]");
   if (area) area.value = financial.area > 0 ? financial.area : "";
+  const plcAmount = form.querySelector("[data-plot-plc-amount]");
+  if (plcAmount) plcAmount.value = plcAmountText(financial);
   form.querySelectorAll("[data-plot-calculation]").forEach((field) => {
     field.value = displayMoney(financial[field.dataset.plotCalculation]);
   });
@@ -443,6 +472,7 @@ export {
   PlotManagement,
   savePlotProject,
   savePlotBlock,
+  buildBatchPlots,
   savePlots,
   updatePlotArea,
   updatePlotFinancials,

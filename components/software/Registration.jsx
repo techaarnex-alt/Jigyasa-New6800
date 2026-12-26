@@ -2,6 +2,7 @@ import { RegistrationAssociate } from "./RegistrationAssociate.jsx";
 import { RegistrationPicker } from "./registrationControls.jsx";
 import { EmiPlan } from "./EmiPlan.jsx";
 import { PaymentProof, ProofButton } from "./UpiProof.jsx";
+import { ReceiptButton } from "./Receipts.jsx";
 import { state } from "./state.js";
 import { esc } from "./session.js";
 import {
@@ -19,6 +20,7 @@ import {
   plotBlockOptions,
   plotRecords,
   normalizePlotStatus,
+  plotTip,
 } from "./Plots.jsx";
 import { registrationPaymentDetails } from "./documents.js";
 import { shortDate, recordStatus } from "./Dashboard.jsx";
@@ -276,9 +278,8 @@ function registrationPlotPicker(data) {
                     }
                     data-registration-plot={asText(item.number)}
                     {...staffAttributes(available ? "" : "disabled")}
-                    title={
-                      "Plot " + asText(item.number) + " · " + asText(status)
-                    }
+                    data-plot-tip={plotTip(item)}
+                    aria-label={plotTip(item)}
                   >
                     {asText(item.number)}
                     {staffChild(status === "Hold" ? " · On hold" : "")}
@@ -358,20 +359,7 @@ function Registration() {
               >
                 Allotment
               </button>
-              <button
-                className="btn btn-outline btn-small"
-                data-action="registration-pdf"
-                data-id={asText(record.id)}
-              >
-                PDF
-              </button>
-              <button
-                className="btn btn-soft btn-small"
-                data-action="payment-receipt"
-                data-id={asText(record.id)}
-              >
-                Receipt
-              </button>
+              <ReceiptButton record={record} />
               <button
                 className="btn btn-soft btn-small"
                 data-action="payment-noc"
@@ -624,14 +612,6 @@ function Registration() {
                   >
                     Allotment Letter
                   </button>
-                  <button
-                    className="btn btn-soft"
-                    type="button"
-                    data-action="registration-pdf"
-                    data-id={asText(selected.id)}
-                  >
-                    Download PDF
-                  </button>
                 </>
               ) : (
                 ""
@@ -650,7 +630,7 @@ function Registration() {
                 {staffChild(records.length)}
                 {" saved booking"}
                 {staffChild(records.length === 1 ? "" : "s")}
-                {" · Generate an allotment letter or save a registration PDF."}
+                {" · Generate an allotment letter or print a payment receipt."}
               </div>
             </div>
           </div>

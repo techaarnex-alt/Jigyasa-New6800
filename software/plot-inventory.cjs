@@ -13,8 +13,8 @@ function plotDetails(record) {
   }
 }
 
-function preparePlotInventory(entries, records) {
-  if (!Array.isArray(entries) || !entries.length || entries.length > 101 ||
+function preparePlotInventory(entries, records, maxEntries = 101) {
+  if (!Array.isArray(entries) || !entries.length || entries.length > maxEntries ||
     entries.filter(entry => entry?.entity === "plot").length > 100)
     return { error: "Submit up to 100 plots at a time." };
   const inventory = records
@@ -98,4 +98,31 @@ function preparePlotInventory(entries, records) {
   return { changes };
 }
 
-module.exports = { preparePlotInventory };
+function prepareProjectStatusPlots(projectName, blockName, plots, records) {
+  if (!projectName || !blockName || blockName.length > 140)
+    return { error: "Enter a project and a block name of up to 140 characters." };
+  if (!Array.isArray(plots) || plots.length > 100 || plots.some(plot => plot?.entity !== "plot" || plot.id))
+    return { error: "Submit up to 100 new plots for this block." };
+
+  const sameName = (a, b) => String(a || "").toLowerCase() === b.toLowerCase();
+  if (records.some(record => record.module === "project-status" &&
+    sameName(record.title, projectName) && sameName(record.reference, blockName)))
+    return { status: 409, error: "This project and block are already listed in Project Status." };
+
+  const inventory = records.filter(record => record.module === "plot-management").map(record => ({
+    title: record.title,
+    ...plotDetails(record),
+  }));
+  const existingProject = inventory.find(item => item.entity === "project" && sameName(item.name || item.title, projectName));
+  const project = existingProject ? existingProject.name || existingProject.title : projectName;
+  const existingBlock = inventory.find(item => item.entity === "block" && item.project === project && sameName(item.name || item.title, blockName));
+  const block = existingBlock ? existingBlock.name || existingBlock.title : blockName;
+  const entries = [];
+  if (!existingProject) entries.push({ entity: "project", name: project });
+  if (!existingBlock) entries.push({ entity: "block", project, name: block });
+  entries.push(...plots.map(plot => ({ ...plot, project, block })));
+  if (!entries.length) return { changes: [] };
+  return preparePlotInventory(entries, records, 102);
+}
+
+module.exports = { preparePlotInventory, prepareProjectStatusPlots };

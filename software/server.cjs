@@ -5,11 +5,12 @@ const path = require("node:path");
 const operationsSchema = import("../features/staff-operations/operations-schema.js");
 const { handleSales, salesAgentRole, registrationSalesOptions, assignRegistrationSale } = require("./sales-commission.cjs");
 const { prepareRegistrationPlot } = require("./registration.cjs");
-const { preparePlotInventory } = require("./plot-inventory.cjs");
+const { preparePlotInventory, prepareProjectStatusPlots } = require("./plot-inventory.cjs");
 const { amountChanged, issueAmountGrant, hasAmountGrant, consumeAmountGrant, lockedMessage } = require("./amount-edit.cjs");
 const passwordVault = require("./password-vault.cjs");
 const { handleAdminCenter } = require("./admin-center.cjs");
 const { handleCancellation } = require("./cancellation.cjs");
+const { handlePayments } = require("./payments.cjs");
 
 const localDatabasePath = path.join(__dirname, "data.json");
 const legacyDatabasePath = path.resolve(__dirname, "../../data.json");
@@ -63,6 +64,7 @@ function normalizeDatabase(data) {
     activity: Array.isArray(data?.activity) ? data.activity : [],
     ...(data?.salesCommission ? { salesCommission:data.salesCommission } : {}),
     ...(data?.nextCustomer ? { nextCustomer:data.nextCustomer } : {}),
+    ...(data?.nextReceipt ? { nextReceipt:data.nextReceipt } : {}),
   };
 }
 
@@ -232,6 +234,9 @@ function recordFrom(input, existing) {
     locked: Boolean(existing?.locked || input.locked || input.module === "notes"),
     createdAt: existing?.createdAt || timestamp,
     updatedAt: timestamp,
+    // Editing a booking must not lose its payments or receipt number.
+    ...(existing?.payments ? { payments: existing.payments } : {}),
+    ...(existing?.receiptNo ? { receiptNo: existing.receiptNo } : {}),
   };
 }
 
@@ -340,10 +345,14 @@ async function handleApi(request, response, pathname) {
     const grant = issueAmountGrant(auth.session, `${kind === "sales-assignment" ? "sale" : "record"}:${id}`, password);
     return send(response, grant.status || 200, grant);
   }
-  if (pathname.startsWith("/api/bookings/")) {
-    return handleCancellation(request,response,pathname,auth.session,{ send,isAdmin,readBody,readDatabase,writeDatabase,serializeDatabaseMutation });
+  if (/^\/api\/bookings\/[^/]+\/(payment|remove-payment|booking-receipt)$/.test(pathname)) {
+    return handlePayments(request,response,pathname,auth.session,{ send,isAdmin,canModifyRecord,readBody,readDatabase,writeDatabase,serializeDatabaseMutation });
   }
-  // UPI payment photos: stored as files beside the database, visible only to registration staff.
+  if (pathname.startsWith("/api/bookings/")) {
+    return handleCancellation(request,response,pathname,auth.session,{ send,isAdmin,readBody,readDatabase,writeDatabase,serializeDatabaseMutation,
+      photoExists:id => proofName.test(id) && existsSync(path.join(proofDirectory,id)) });
+  }
+  // Payment and cancellation application photos: stored as files beside the database, visible only to registration staff.
   if (pathname === "/api/payment-proofs" && request.method === "POST") {
     if (!canModifyModule(auth.session,"registration")) return send(response,403,{ error:"You do not have access to registration." });
     const { image } = await readBody(request, 3_000_000);
@@ -662,6 +671,18 @@ async function handleApi(request, response, pathname) {
       const amountScope = `record:${record.id}`;
       if (changed && !hasAmountGrant(auth.session, amountScope, request.headers["x-amount-edit-token"]))
         return send(response, 423, { error: lockedMessage });
+      const inventoryRecords = [];
+      if (input.module === "project-status" && Object.hasOwn(input, "plotEntries")) {
+        if (!canModifyModule(auth.session, "plot-management"))
+          return send(response, 403, { error: "You do not have permission to add plot inventory." });
+        if (input.id && (existing?.module !== "project-status" || existing.reference))
+          return send(response, 400, { error: "This project already has a block. Add more blocks and plots from Plot Management." });
+        const prepared = prepareProjectStatusPlots(record.title, record.reference, input.plotEntries, data.records.filter(item => item !== existing));
+        if (prepared.error) return send(response, prepared.status || 400, { error: prepared.error });
+        for (const { input: entry } of prepared.changes) {
+          inventoryRecords.push(recordFrom({ ...entry, owner: isAdmin(auth.session) ? "" : auth.session.username }, null));
+        }
+      }
       let plotRecord;
       let agentId = "";
       if (input.module === "registration" && Object.hasOwn(input,"registrationPlotId")) {
@@ -682,6 +703,7 @@ async function handleApi(request, response, pathname) {
       }
       if (index >= 0) data.records[index] = record;
       else data.records.unshift(record);
+      data.records.unshift(...inventoryRecords);
       if (agentId) {
         try { assignRegistrationSale(data,record.id,agentId,auth.session); }
         catch (error) {
@@ -693,10 +715,12 @@ async function handleApi(request, response, pathname) {
       data.activity.unshift({ id: randomBytes(10).toString("hex"), action: index >= 0 ? "Updated" : "Created", module: record.module, title: record.title, reference: record.reference, status: record.status, by: auth.session.name, at: new Date().toISOString() });
       if (plotRecord) data.activity.unshift({ id:randomBytes(10).toString("hex"), action:"Updated", module:plotRecord.module,
         title:plotRecord.title, reference:plotRecord.reference, status:plotRecord.status, by:auth.session.name, at:plotRecord.updatedAt });
+      data.activity.unshift(...inventoryRecords.map(item => ({ id: randomBytes(10).toString("hex"), action: "Created", module: item.module,
+        title: item.title, reference: item.reference, status: item.status, by: auth.session.name, at: item.updatedAt })));
       data.activity = data.activity.slice(0, 1000);
       await writeDatabase(data);
       if (changed) consumeAmountGrant(auth.session, amountScope);
-      return send(response, 200, { record, ...(plotRecord ? { plotRecord } : {}) });
+      return send(response, 200, { record, ...(plotRecord ? { plotRecord } : {}), ...(inventoryRecords.length ? { inventoryRecords } : {}) });
     });
   }
 

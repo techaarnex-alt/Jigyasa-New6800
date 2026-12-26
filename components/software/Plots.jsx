@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { state } from "./state.js";
 import {
   asText,
@@ -119,6 +120,14 @@ function plotArea(data) {
   return width > 0 && height > 0 ? width * height : 0;
 }
 
+// Shown when the mouse is over a plot in the plot map and in Registration.
+function plotTip(data) {
+  const area = plotArea(data);
+  const sides = Number(data.width) > 0 && Number(data.height) > 0 ? `${data.width} × ${data.height}` : "";
+  const size = [sides, area && `${area.toLocaleString("en-IN")} sq ft`].filter(Boolean).join(" = ");
+  return `Plot ${data.number} · ${normalizePlotStatus(data.status)}\nSize: ${size || "not entered"}`;
+}
+
 function plotMoney(value) {
   const amount = Number(String(value || "").replace(/,/g, ""));
   return amount > 0 ? `₹${amount.toLocaleString("en-IN")}` : "Rate not set";
@@ -155,6 +164,12 @@ function plotFinancials(data) {
     partnerCommission,
     netMargin: saleValue - companyValue - partnerCommission,
   };
+}
+
+function plcAmountText(financial) {
+  return financial.plcPercent > 0 && !financial.basicValue
+    ? "Enter plot size and rate first"
+    : displayMoney(financial.plcAmount);
 }
 
 function displayMoney(value) {
@@ -371,11 +386,7 @@ function plotStatusBadge(status) {
       className={
         "status " +
         staffText(
-          value === "Booked" || value === "Hold"
-            ? "warn"
-            : value === "Sold"
-              ? "draft"
-              : "",
+          { Available: "available", Booked: "booked", Hold: "warn", Sold: "draft", Cancelled: "draft" }[value] || "",
         )
       }
     >
@@ -690,6 +701,7 @@ function ProjectForm() {
 }
 
 function BlockForm() {
+  const [blockName, setBlockName] = useState("");
   const selected = state.records.find(
     (record) =>
       record.id === state.selectedId && plotData(record).entity === "block",
@@ -726,17 +738,18 @@ function BlockForm() {
                 { required: true, full: true },
               ),
             )}
-            {staffChild(
-              plotField("Block name", "name", data.name, {
-                required: true,
-                placeholder: "e.g. Block A",
-              }),
-            )}
-            {!selected && plotField("No. of plots in this block", "quantity", "", {
-              type: "number",
-              placeholder: "Optional · e.g. 50",
-              attrs: ' min="1" max="100" step="1"',
-            })}
+            <label className="plot-field">
+              <span>Block name</span>
+              <input
+                name="name"
+                defaultValue={asText(data.name)}
+                onChange={(event) => setBlockName(event.target.value)}
+                placeholder="e.g. Block A"
+                maxLength={140}
+                required
+              />
+            </label>
+            {!selected && blockName.trim() && <PlotBatchFields />}
             {staffChild(
               plotField("Block note", "description", data.description, {
                 type: "textarea",
@@ -787,8 +800,7 @@ function BlockForm() {
         </p>
         <ul>
           <li>Each block name is unique within its project.</li>
-          <li>Enter a plot count to create plots numbered from 1 when you save this block.</li>
-          <li>Set plot sizes and rates later in Edit plot.</li>
+          <li>Enter a plot count to add plots and their pricing when you save this block.</li>
           <li>Use View block to check the total inventory in each block.</li>
         </ul>
       </aside>
@@ -796,40 +808,80 @@ function BlockForm() {
   );
 }
 
-function PlotForm({ single = false }) {
-  const selected = state.records.find(
-    (record) =>
-      record.id === state.selectedId && plotData(record).entity === "plot",
+function PlotBatchFields() {
+  const [count, setCount] = useState("");
+  const [available, setAvailable] = useState(null); // null: all of them
+  const quantity = Number(count);
+  const showDetails = Number.isInteger(quantity) && quantity >= 1 && quantity <= 100;
+  const others = available === null || available === "" ? 0 : Math.max(quantity - Number(available), 0);
+
+  return (
+    <fieldset className="plot-field full plot-batch-fields">
+      <legend>Plots in this block</legend>
+      <div className="plot-fields">
+        <label className="plot-field">
+          <span>No. of plots to create</span>
+          <input
+            name="quantity"
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            value={count}
+            onChange={(event) => setCount(event.target.value)}
+            placeholder="Enter 0 if there are no plots yet"
+            required
+          />
+        </label>
+        {showDetails && (
+          <>
+            <label className="plot-field">
+              <span>How many are available</span>
+              <input
+                name="availableCount"
+                type="number"
+                min={0}
+                max={quantity}
+                step={1}
+                value={available ?? count}
+                onChange={(event) => setAvailable(event.target.value)}
+                required
+              />
+            </label>
+            <label className="plot-field">
+              <span>Not available</span>
+              <input value={others} readOnly />
+            </label>
+            {plotField("First plot number", "number", "", {
+              placeholder: "Automatic if left blank",
+            })}
+            {quantity > 1 && <p className="plot-field full hint">These details apply to all {quantity} new plots. You can edit each plot individually in Plot Management.</p>}
+            {others > 0 && <p className="plot-field full hint">The first {quantity - others} plot numbers are saved as available and the last {others} with the status and buyer you enter below.</p>}
+            <PlotDetailsFields
+              data={{ ...plotData(), status: "Hold" }}
+              statusName="plotStatus"
+              statusLabel={others ? `Status of the ${others} not available` : ""}
+              statuses={plotStatuses.filter((status) => status !== "Available")}
+              notesName="plotNotes"
+            />
+          </>
+        )}
+      </div>
+    </fieldset>
   );
-  const data = selected
-    ? plotData(selected)
-    : {
-        project: state.plotContext.project || "",
-        block: state.plotContext.block || "",
-        number: "",
-        width: single ? "1" : "",
-        height: single ? "1" : "",
-        type: "PLOT",
-        quantity: "1",
-        rate: "",
-        plc: "No",
-        plcPercent: "0",
-        companyRate: "",
-        partnerId: "",
-        partnerPercent: "0",
-        buyerName: "",
-        buyerMobile: "",
-        bookingAmount: "",
-        bookingDate: "",
-        paymentStatus: "Not applicable",
-        status: "Available",
-        notes: "",
-      };
-  const editing = Boolean(selected);
-  const hasProjects = plotProjects().length > 0;
-  const requiresSize = single || Boolean(data.width && data.height);
+}
+
+function PlotDetailsFields({
+  data,
+  single = false,
+  requiresSize = false,
+  statusName = "status",
+  statusLabel = "Plot status", // empty hides the status and buyer fields
+  statuses = plotStatuses,
+  notesName = "notes",
+}) {
   const statusOptions = staffList(
-    plotStatuses.map((status) => (
+    statuses.map((status) => (
       <option
         value={staffText(status)}
         {...staffAttributes(
@@ -869,8 +921,256 @@ function PlotForm({ single = false }) {
       </option>
     )),
   );
-  const quantity = editing || single ? "1" : data.quantity || "1";
   const financial = plotFinancials(data);
+  return (
+    <>
+      <div className="plot-field">
+        <span>Plot size</span>
+        <div className="plot-size">
+          <input
+            name="width"
+            type="number"
+            min="0.01"
+            step="0.01"
+            defaultValue={asText(data.width || "")}
+            required={requiresSize}
+            data-plot-size=""
+            data-plot-finance-input=""
+          />
+          <span>×</span>
+          <input
+            name="height"
+            type="number"
+            min="0.01"
+            step="0.01"
+            defaultValue={asText(data.height || "")}
+            required={requiresSize}
+            data-plot-size=""
+            data-plot-finance-input=""
+          />
+        </div>
+      </div>
+      {staffChild(
+        plotField("Plot area in sq ft", "area", plotArea(data) || "", {
+          type: "number",
+          readonly: true,
+          attrs: " data-plot-area",
+        }),
+      )}
+      {staffChild(plotSelect("Type", "type", typeOptions, data.type))}
+      {plotField("Plot facing", "facing", data.facing, { placeholder: "e.g. East, corner plot", attrs: ' maxlength="60"' })}
+      {staffChild(
+        plotField("Rate (per sq ft)", "rate", data.rate, {
+          type: "number",
+          required: single || Boolean(data.rate),
+          placeholder: "Selling rate",
+          attrs: ' min="0" step="0.01" data-plot-finance-input',
+        }),
+      )}
+      {staffChild(
+        plotSelect("PLC applicable", "plc", plcOptions, data.plc, {
+          attrs: " data-plot-finance-input",
+        }),
+      )}
+      {staffChild(
+        plotField("PLC percentage", "plcPercent", Number(data.plcPercent) ? data.plcPercent : "", {
+          type: "number",
+          placeholder: "e.g. 5",
+          attrs: ' min="0" max="100" step="0.01" data-plot-finance-input',
+        }),
+      )}
+      <label className="plot-field">
+        <span>PLC amount (automatic)</span>
+        <input readOnly data-plot-plc-amount="" defaultValue={plcAmountText(financial)} />
+      </label>
+      {staffChild(
+        plotField(
+          "Company rate (per sq ft)",
+          "companyRate",
+          data.companyRate,
+          {
+            type: "number",
+            required: single || Boolean(data.companyRate),
+            placeholder: "Company cost rate",
+            attrs: ' min="0" step="0.01" data-plot-finance-input',
+          },
+        ),
+      )}
+      {staffChild(
+        plotSelect(
+          "Partner / channel partner",
+          "partnerId",
+          plotPartnerOptions(data.partnerId),
+          data.partnerId,
+          { full: true, attrs: " data-plot-partner-control" },
+        ),
+      )}
+      {staffChild(
+        plotField(
+          "Partner commission percentage",
+          "partnerPercent",
+          data.partnerPercent,
+          {
+            type: "number",
+            placeholder: "Commission %",
+            attrs:
+              ' min="0" max="100" step="0.01" data-plot-finance-input',
+          },
+        ),
+      )}
+      {statusLabel && (
+        <>
+          {staffChild(
+            plotSelect(statusLabel, statusName, statusOptions, data.status),
+          )}
+          {staffChild(
+            plotField("Buyer / customer name", "buyerName", data.buyerName, {
+              placeholder: "Required when booked or sold",
+            }),
+          )}
+          {staffChild(
+            plotField("Buyer mobile", "buyerMobile", data.buyerMobile, {
+              type: "tel",
+              placeholder: "Enter buyer mobile",
+            }),
+          )}
+          {staffChild(
+            plotField("Booking amount", "bookingAmount", data.bookingAmount, {
+              type: "number",
+              placeholder: "Received amount",
+              attrs: ' min="0" step="0.01"',
+            }),
+          )}
+          {staffChild(
+            plotField("Booking date", "bookingDate", data.bookingDate, {
+              type: "date",
+            }),
+          )}
+          {staffChild(
+            plotSelect(
+              "Payment status",
+              "paymentStatus",
+              paymentOptions,
+              data.paymentStatus,
+            ),
+          )}
+        </>
+      )}
+      <div className="plot-field full">
+        <span>Automatic price and commission calculation</span>
+        <div className="plot-finance-grid">
+          {staffChild(
+            plotField(
+              "Basic plot value",
+              "basicValue",
+              displayMoney(financial.basicValue),
+              {
+                readonly: true,
+                attrs: ' data-plot-calculation="basicValue"',
+              },
+            ),
+          )}
+          {staffChild(
+            plotField(
+              "PLC amount",
+              "plcAmount",
+              displayMoney(financial.plcAmount),
+              {
+                readonly: true,
+                attrs: ' data-plot-calculation="plcAmount"',
+              },
+            ),
+          )}
+          {staffChild(
+            plotField(
+              "Selling value",
+              "saleValue",
+              displayMoney(financial.saleValue),
+              {
+                readonly: true,
+                attrs: ' data-plot-calculation="saleValue"',
+              },
+            ),
+          )}
+          {staffChild(
+            plotField(
+              "Company cost",
+              "companyValue",
+              displayMoney(financial.companyValue),
+              {
+                readonly: true,
+                attrs: ' data-plot-calculation="companyValue"',
+              },
+            ),
+          )}
+          {staffChild(
+            plotField(
+              "Partner commission",
+              "partnerCommission",
+              displayMoney(financial.partnerCommission),
+              {
+                readonly: true,
+                attrs: ' data-plot-calculation="partnerCommission"',
+              },
+            ),
+          )}
+          {staffChild(
+            plotField(
+              "Net company margin",
+              "netMargin",
+              displayMoney(financial.netMargin),
+              {
+                readonly: true,
+                attrs: ' data-plot-calculation="netMargin"',
+              },
+            ),
+          )}
+        </div>
+      </div>
+      {staffChild(
+        plotField("Remark", notesName, data.notes, {
+          type: "textarea",
+          full: true,
+          placeholder: "Optional plot note",
+        }),
+      )}
+    </>
+  );
+}
+
+function PlotForm({ single = false }) {
+  const selected = state.records.find(
+    (record) =>
+      record.id === state.selectedId && plotData(record).entity === "plot",
+  );
+  const data = selected
+    ? plotData(selected)
+    : {
+        project: state.plotContext.project || "",
+        block: state.plotContext.block || "",
+        number: "",
+        width: single ? "1" : "",
+        height: single ? "1" : "",
+        type: "PLOT",
+        quantity: "1",
+        rate: "",
+        plc: "No",
+        plcPercent: "0",
+        companyRate: "",
+        partnerId: "",
+        partnerPercent: "0",
+        buyerName: "",
+        buyerMobile: "",
+        bookingAmount: "",
+        bookingDate: "",
+        paymentStatus: "Not applicable",
+        status: "Available",
+        notes: "",
+      };
+  const editing = Boolean(selected);
+  const hasProjects = plotProjects().length > 0;
+  const requiresSize = single || Boolean(data.width && data.height);
+  const quantity = editing || single ? "1" : data.quantity || "1";
   return (
     <section className="plot-form-layout">
       <form id="plotForm" className="plot-form">
@@ -943,207 +1243,7 @@ function PlotForm({ single = false }) {
                 attrs: ` min="1" max="100" step="1" ${single || editing ? "readonly" : ""}`,
               }),
             )}
-            <div className="plot-field">
-              <span>Plot size</span>
-              <div className="plot-size">
-                <input
-                  name="width"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  defaultValue={asText(data.width || "")}
-                  required={requiresSize}
-                  data-plot-size=""
-                  data-plot-finance-input=""
-                />
-                <span>×</span>
-                <input
-                  name="height"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  defaultValue={asText(data.height || "")}
-                  required={requiresSize}
-                  data-plot-size=""
-                  data-plot-finance-input=""
-                />
-              </div>
-            </div>
-            {staffChild(
-              plotField("Plot area in sq ft", "area", plotArea(data) || "", {
-                type: "number",
-                readonly: true,
-                attrs: " data-plot-area",
-              }),
-            )}
-            {staffChild(plotSelect("Type", "type", typeOptions, data.type))}
-            {staffChild(
-              plotField("Rate (per sq ft)", "rate", data.rate, {
-                type: "number",
-                required: single || Boolean(data.rate),
-                placeholder: "Selling rate",
-                attrs: ' min="0" step="0.01" data-plot-finance-input',
-              }),
-            )}
-            {staffChild(
-              plotSelect("PLC applicable", "plc", plcOptions, data.plc, {
-                attrs: " data-plot-finance-input",
-              }),
-            )}
-            {staffChild(
-              plotField("PLC percentage", "plcPercent", data.plcPercent, {
-                type: "number",
-                placeholder: "e.g. 5",
-                attrs: ' min="0" max="100" step="0.01" data-plot-finance-input',
-              }),
-            )}
-            {staffChild(
-              plotField(
-                "Company rate (per sq ft)",
-                "companyRate",
-                data.companyRate,
-                {
-                  type: "number",
-                  required: single || Boolean(data.companyRate),
-                  placeholder: "Company cost rate",
-                  attrs: ' min="0" step="0.01" data-plot-finance-input',
-                },
-              ),
-            )}
-            {staffChild(
-              plotSelect(
-                "Partner / channel partner",
-                "partnerId",
-                plotPartnerOptions(data.partnerId),
-                data.partnerId,
-                { full: true, attrs: " data-plot-partner-control" },
-              ),
-            )}
-            {staffChild(
-              plotField(
-                "Partner commission percentage",
-                "partnerPercent",
-                data.partnerPercent,
-                {
-                  type: "number",
-                  placeholder: "Commission %",
-                  attrs:
-                    ' min="0" max="100" step="0.01" data-plot-finance-input',
-                },
-              ),
-            )}
-            {staffChild(
-              plotSelect("Plot status", "status", statusOptions, data.status),
-            )}
-            {staffChild(
-              plotField("Buyer / customer name", "buyerName", data.buyerName, {
-                placeholder: "Required when booked or sold",
-              }),
-            )}
-            {staffChild(
-              plotField("Buyer mobile", "buyerMobile", data.buyerMobile, {
-                type: "tel",
-                placeholder: "Enter buyer mobile",
-              }),
-            )}
-            {staffChild(
-              plotField("Booking amount", "bookingAmount", data.bookingAmount, {
-                type: "number",
-                placeholder: "Received amount",
-                attrs: ' min="0" step="0.01"',
-              }),
-            )}
-            {staffChild(
-              plotField("Booking date", "bookingDate", data.bookingDate, {
-                type: "date",
-              }),
-            )}
-            {staffChild(
-              plotSelect(
-                "Payment status",
-                "paymentStatus",
-                paymentOptions,
-                data.paymentStatus,
-              ),
-            )}
-            <div className="plot-field full">
-              <span>Automatic price and commission calculation</span>
-              <div className="plot-finance-grid">
-                {staffChild(
-                  plotField(
-                    "Basic plot value",
-                    "basicValue",
-                    displayMoney(financial.basicValue),
-                    {
-                      readonly: true,
-                      attrs: ' data-plot-calculation="basicValue"',
-                    },
-                  ),
-                )}
-                {staffChild(
-                  plotField(
-                    "PLC amount",
-                    "plcAmount",
-                    displayMoney(financial.plcAmount),
-                    {
-                      readonly: true,
-                      attrs: ' data-plot-calculation="plcAmount"',
-                    },
-                  ),
-                )}
-                {staffChild(
-                  plotField(
-                    "Selling value",
-                    "saleValue",
-                    displayMoney(financial.saleValue),
-                    {
-                      readonly: true,
-                      attrs: ' data-plot-calculation="saleValue"',
-                    },
-                  ),
-                )}
-                {staffChild(
-                  plotField(
-                    "Company cost",
-                    "companyValue",
-                    displayMoney(financial.companyValue),
-                    {
-                      readonly: true,
-                      attrs: ' data-plot-calculation="companyValue"',
-                    },
-                  ),
-                )}
-                {staffChild(
-                  plotField(
-                    "Partner commission",
-                    "partnerCommission",
-                    displayMoney(financial.partnerCommission),
-                    {
-                      readonly: true,
-                      attrs: ' data-plot-calculation="partnerCommission"',
-                    },
-                  ),
-                )}
-                {staffChild(
-                  plotField(
-                    "Net company margin",
-                    "netMargin",
-                    displayMoney(financial.netMargin),
-                    {
-                      readonly: true,
-                      attrs: ' data-plot-calculation="netMargin"',
-                    },
-                  ),
-                )}
-              </div>
-            </div>
-            {staffChild(
-              plotField("Remark", "notes", data.notes, {
-                type: "textarea",
-                full: true,
-                placeholder: "Optional plot note",
-              }),
-            )}
+            <PlotDetailsFields data={data} single={single} requiresSize={requiresSize} />
           </div>
         </div>
         <div className="plot-form-actions">
@@ -1516,6 +1616,8 @@ function PlotStatusList({ status }) {
 export {
   plotRecords,
   normalizePlotStatus,
+  plotTip,
+  plcAmountText,
   plotData,
   plotStatusBadge,
   plotProjects,
@@ -1529,6 +1631,7 @@ export {
   ProjectForm,
   PlotList,
   BlockForm,
+  PlotBatchFields,
   PlotForm,
   PlotStatusList,
   plotTabs,

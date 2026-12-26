@@ -63,7 +63,6 @@ const navIconFor = {
   "Partner Management": "wallet",
   "attendance-request": "calendar",
   "investor-fund-ledger": "wallet",
-  "project-report": "chart",
   "change-password": "key",
   logout: "logout",
 };

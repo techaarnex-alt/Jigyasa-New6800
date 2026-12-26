@@ -65,13 +65,21 @@ function moneyRows(commission) {
     if (moneyIn || moneyOut)
       rows.push({ source, date, party, in: moneyIn, out: moneyOut, mode: mode || "", reference: reference || "" });
   };
-  for (const item of bookings())
+  // Later payments entered in Registration > Receipt.
+  const addPayments = ({ record, name, where }) => {
+    for (const payment of record.payments || [])
+      add("Plot payment", payment.date, name, num(payment.amount), 0, payment.mode, payment.reference || where);
+    return (record.payments || []).reduce((sum, payment) => sum + num(payment.amount), 0);
+  };
+  for (const item of bookings()) {
     add("Plot booking", item.date, item.name, num(item.data.bookingAmount), 0, item.data.paymentMode, item.where);
+    addPayments(item);
+  }
   for (const item of bookings({ cancelled: true })) {
     const cancellation = item.record.cancellation;
     const booked = Math.min(num(item.data.bookingAmount), item.received);
     add("Plot booking", item.date, item.name, booked, 0, item.data.paymentMode, item.where);
-    add("Plot booking · later payments", cancellation.date, item.name, item.received - booked, 0, "", item.where);
+    add("Plot booking · later payments", cancellation.date, item.name, item.received - booked - addPayments(item), 0, "", item.where);
     for (const entry of cancellation.settlements) {
       const refund = entry.type === "refund";
       add(refund ? "Cancellation refund" : "Cancellation charge", entry.date, item.name,
@@ -152,7 +160,7 @@ function Panel({ title, note, columns, rows, empty }) {
           </table>
         </div>
         {rows.length > 20 && (
-          <button type="button" className="btn btn-soft btn-small" onClick={() => setAll(!all)}>
+          <button type="button" className="btn btn-soft btn-small linked-show-all" onClick={() => setAll(!all)}>
             {all ? "Show less" : `Show all ${rows.length}`}
           </button>
         )}

@@ -16,8 +16,9 @@ import { hrPrefix, hrRecords, hrData } from "./HumanResources.jsx";
 import { investorPrefix } from "./Investors.jsx";
 import { isAdmin } from "./navigation.js";
 import { plotRecords, plotData } from "./Plots.jsx";
+import { buildBatchPlots } from "./PlotManagement.jsx";
 import { registrationPrefix } from "./Registration.jsx";
-import { downloadRegistrationPdf } from "./documents.js";
+import { bookingPayments, printReceipt } from "./receipt.js";
 import { renderLogin } from "./SessionScreens.jsx";
 
 async function saveRecord(kept) {
@@ -29,10 +30,20 @@ async function saveRecord(kept) {
   if (module?.id === "buyers")
     raw.notes = `${buyerDetailsPrefix}${JSON.stringify({ email: raw.buyerEmail || "", source: raw.buyerSource || "", requirements: raw.notes || "" })}`;
   const status = module?.id === "buyers" ? "Buyer" : raw.status;
+  let fields = raw;
+  if (module?.id === "project-status" && raw.quantity !== undefined) {
+    const { id, title, contact, reference, amount, notes, charges } = raw;
+    const plotEntries = buildBatchPlots(raw, title.trim(), reference.trim());
+    fields = {
+      id, module: module.id, title, contact, reference, notes, charges,
+      amount: amount || (id ? "" : raw.rate),
+      plotEntries,
+    };
+  }
   const result = await api("/api/records", {
     method: "POST",
     body: JSON.stringify({
-      ...raw,
+      ...fields,
       status,
       kept: kept || existing?.kept || false,
       locked: module?.locked || existing?.locked || false,
@@ -43,6 +54,7 @@ async function saveRecord(kept) {
   );
   if (index >= 0) state.records[index] = result.record;
   else state.records.unshift(result.record);
+  if (result.inventoryRecords?.length) state.records.unshift(...result.inventoryRecords);
   if (module?.id === "project-status") {
     if (state.active === module.id) {
       state.selectedId = "";
@@ -50,7 +62,8 @@ async function saveRecord(kept) {
       state.search = "";
       renderApp();
     }
-    showNotice("Project saved.");
+    const count = fields.plotEntries?.length;
+    showNotice(count ? `Project saved with ${count} plot${count === 1 ? "" : "s"}.` : "Project saved.");
     return;
   }
   state.selectedId = result.record.id;
@@ -722,7 +735,31 @@ async function saveRegistrationBooking(pdfWindow = null) {
   state.selectedId = result.record.id;
   state.search = "";
   renderApp();
-  if (pdfWindow) downloadRegistrationPdf(result.record.id, pdfWindow);
+  if (pdfWindow) {
+    if (!bookingPayments(result.record).rows.some((payment) => payment.id === "")) {
+      pdfWindow.close();
+      showNotice("Registration saved. A payment receipt can be printed once a booking payment is recorded.");
+      return;
+    }
+    try {
+      let saved = result.record;
+      if (!saved.receiptNo) {
+        const receipt = await api(`/api/bookings/${encodeURIComponent(saved.id)}/booking-receipt`, {
+          method: "POST",
+          body: JSON.stringify({}),
+        });
+        saved = receipt.record;
+        const savedIndex = state.records.findIndex((record) => record.id === saved.id);
+        state.records[savedIndex] = saved;
+        renderApp();
+      }
+      printReceipt(saved, "", pdfWindow);
+    } catch (error) {
+      pdfWindow.close();
+      showNotice(`Registration saved, but the receipt could not be printed: ${error.message} Use Receipt to try again.`, "error");
+      return;
+    }
+  }
   showNotice(
     existing ? "Registration booking updated." : "Registration booking saved.",
   );

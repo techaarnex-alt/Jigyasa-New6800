@@ -1,10 +1,13 @@
+import { useState } from "react";
 import { StaffLayout } from "./Layout.jsx";
 import { asText, staffChild, staffText, staffList } from "./viewProps.jsx";
 import { esc, roleLabel } from "./session.js";
 import { state } from "./state.js";
-import { canEditModule } from "./navigation.js";
+import { canEditModule, isAdmin } from "./navigation.js";
 import { specialField, specialSelect } from "./Daybook.jsx";
 import { recordStatus, shortDate } from "./Dashboard.jsx";
+import { operationsTable } from "./OperationsViews.jsx";
+import { normalizePlotStatus, PlotBatchFields, plotData, plotRecords } from "./Plots.jsx";
 import { FiEdit2 } from "react-icons/fi";
 
 function PasswordPage() {
@@ -63,7 +66,52 @@ function PasswordPage() {
   );
 }
 
+function ProjectReport({ query }) {
+  const statuses = ["Available", "Booked", "Sold", "Hold", "Free", "Cancelled"];
+  const groups = new Map();
+
+  for (const record of plotRecords()) {
+    const data = plotData(record);
+    const project = data.project || "Unassigned";
+    if (!asText(project).toLowerCase().includes(query)) continue;
+
+    const block = data.block || "Unassigned";
+    const key = JSON.stringify([project, block]);
+    if (!groups.has(key)) {
+      groups.set(key, {
+        project,
+        block,
+        total: 0,
+        counts: Object.fromEntries(statuses.map((status) => [status, 0])),
+      });
+    }
+
+    const group = groups.get(key);
+    const status = normalizePlotStatus(data.status || record.status);
+    group.total++;
+    group.counts[status]++;
+  }
+
+  const rows = Array.from(groups, ([key, group]) => (
+    <tr key={key}>
+      <td>{asText(group.project)}</td>
+      <td>{asText(group.block)}</td>
+      <td>{group.total}</td>
+      {statuses.map((status) => (
+        <td key={status} className={group.counts[status] ? "plot-count-" + status.toLowerCase() : undefined}>{group.counts[status]}</td>
+      ))}
+    </tr>
+  ));
+
+  return operationsTable(
+    "Project Report",
+    ["Project", "Block", "Total", ...statuses],
+    rows,
+  );
+}
+
 function ProjectStatus({ module }) {
+  const [blockName, setBlockName] = useState("");
   const projectRecords = state.records.filter(
     (record) => record.module === module.id,
   );
@@ -72,6 +120,8 @@ function ProjectStatus({ module }) {
   const selected = projectRecords.find(
     (record) => record.id === state.selectedId,
   );
+  // A saved project without a block can still get one, together with its plots.
+  const canCreateBlock = isAdmin() && !selected?.reference;
   const projects = projectRecords.filter((record) =>
     record.title.toLowerCase().includes(query),
   );
@@ -109,10 +159,17 @@ function ProjectStatus({ module }) {
             />
           </label>{" "}
           {staffChild(specialField("Location", "contact", selected?.contact))}{" "}
-          {staffChild(
-            specialField("Block / plot", "reference", selected?.reference),
-          )}{" "}
-          {staffChild(specialField("Plot rate", "amount", selected?.amount))}{" "}
+          <label className="plot-field">
+            <span>{canCreateBlock ? "Block name" : "Block / plot"}</span>
+            <input
+              name="reference"
+              defaultValue={asText(selected?.reference)}
+              onChange={(event) => setBlockName(event.target.value)}
+              maxLength={canCreateBlock ? 140 : 160}
+            />
+          </label>
+          {canCreateBlock && blockName.trim() && <PlotBatchFields />}
+          {staffChild(specialField("Plot rate (summary)", "amount", selected?.amount))}{" "}
           {staffChild(
             specialSelect(
               "Status",
@@ -296,6 +353,7 @@ function ProjectStatus({ module }) {
           </tbody>
         </table>
       </section>
+      {isAdmin() && <ProjectReport query={query} />}
     </StaffLayout>
   );
 }

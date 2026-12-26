@@ -1,6 +1,7 @@
-// Buyers > Buyer Ledger: cancelling a booking and settling the money afterwards.
+// Buyers > Cancellation: cancelling a booking and settling the money afterwards.
 // A cancelled booking is never deleted. It keeps a "cancellation" note with what
-// was paid, what is deducted and every refund or receipt that follows.
+// was paid, what is deducted, the monthly plan and every refund or receipt that
+// follows. A cancellation is final: it cannot be undone.
 const { randomBytes } = require("node:crypto");
 
 const modes = ["Cash", "UPI", "Cheque", "RTGS/NEFT"];
@@ -35,6 +36,14 @@ function pending(cancellation) {
   return due >= 0 ? due - settled : due + settled;
 }
 
+// The pending amount is paid in equal monthly instalments from the start date.
+function makePlan(cancellation, months, start) {
+  const count = Number(months);
+  if (!Number.isInteger(count) || count < 1 || count > 24) return null;
+  const done = cancellation.settlements.reduce((sum, item) => sum + paise(item.amount), 0);
+  return { months: count, start, amount: Math.abs(pending(cancellation)) / 100, before: done / 100 };
+}
+
 function log(data, session, action, record, at) {
   data.activity = data.activity || [];
   data.activity.unshift({ id: newId(), action, module: record.module, title: record.title,
@@ -42,7 +51,7 @@ function log(data, session, action, record, at) {
   data.activity = data.activity.slice(0, 1000);
 }
 
-function cancel(data, record, input, session, at) {
+function cancel(data, record, input, session, at, photoExists) {
   if (record.cancellation) return { status: 409, error: "This booking is already cancelled." };
   const booking = parse(record, "REGISTRATION_FORM:");
   const found = findPlot(data.records, booking, record.id);
@@ -56,11 +65,18 @@ function cancel(data, record, input, session, at) {
   const charge = input.charge === "" || input.charge == null ? 0 : Number(input.charge);
   if (!Number.isFinite(charge) || charge < 0 || paise(charge) > Math.max(total, paid))
     return { status: 400, error: "The deduction must be between 0 and the plot value." };
-  record.cancellation = { date, reason, charge: paise(charge) / 100, paid: paid / 100, total: total / 100,
+  const application = text(input.application, 40);
+  if (!photoExists(application)) return { status: 400, error: "Attach a photo of the cancellation application." };
+  const cancellation = { date, reason, application, charge: paise(charge) / 100, paid: paid / 100, total: total / 100,
     previousStatus: record.status, by: session.name, settlements: [] };
+  if (pending(cancellation)) {
+    cancellation.plan = makePlan(cancellation, input.months, date);
+    if (!cancellation.plan) return { status: 400, error: "Select the EMI months, from 1 to 24." };
+  }
+  record.cancellation = cancellation;
   record.status = "Cancelled";
   let plotRecord;
-  // Release the plot so that it can be booked again. The old details are kept for "Undo".
+  // Release the plot so that it can be booked again. The old details stay on record.
   if (found?.data.registrationId === record.id || (found && !found.data.registrationId)) {
     const { record: plot, data: details } = found;
     record.cancellation.plot = { id: plot.id, notes: plot.notes, status: plot.status };
@@ -70,6 +86,28 @@ function cancel(data, record, input, session, at) {
     data.records[data.records.indexOf(plot)] = plotRecord;
   }
   return { plotRecord, action: "Booking cancelled" };
+}
+
+function plan(record, input) {
+  const cancellation = record.cancellation;
+  if (!cancellation) return { status: 409, error: "Cancel the booking first." };
+  if (cancellation.plan) return { status: 409, error: "The EMI is already set for this cancellation." };
+  if (!pending(cancellation)) return { status: 409, error: "This cancellation is already settled." };
+  const made = makePlan(cancellation, input.months, validDate(new Date(Date.now() + 330 * 60 * 1000).toISOString()));
+  if (!made) return { status: 400, error: "Select the EMI months, from 1 to 24." };
+  cancellation.plan = made;
+  return { action: "Cancellation EMI set" };
+}
+
+// For a booking cancelled before the photo was asked for.
+function attachApplication(record, input, photoExists) {
+  const cancellation = record.cancellation;
+  if (!cancellation) return { status: 409, error: "Cancel the booking first." };
+  if (cancellation.application) return { status: 409, error: "The application photo is already saved." };
+  const application = text(input.application, 40);
+  if (!photoExists(application)) return { status: 400, error: "Attach a photo of the cancellation application." };
+  cancellation.application = application;
+  return { action: "Cancellation application added" };
 }
 
 function settle(record, input, session, at) {
@@ -90,26 +128,8 @@ function settle(record, input, session, at) {
   return { action: left > 0 ? "Cancellation refund paid" : "Cancellation charge received" };
 }
 
-function undo(data, record, at) {
-  const cancellation = record.cancellation;
-  if (!cancellation) return { status: 409, error: "This booking is not cancelled." };
-  if (cancellation.settlements.length) return { status: 409, error: "Money has already been recorded, so this cancellation cannot be undone." };
-  let plotRecord;
-  if (cancellation.plot) {
-    const plot = data.records.find(item => item.id === cancellation.plot.id);
-    const details = parse(plot, "PLOT_MANAGEMENT:");
-    if (!plot || details.registrationId || !/^available$/i.test(String(details.status || "")))
-      return { status: 409, error: "The plot has been booked or changed since, so this cannot be undone." };
-    plotRecord = { ...plot, status: cancellation.plot.status, notes: cancellation.plot.notes, updatedAt: at };
-    data.records[data.records.indexOf(plot)] = plotRecord;
-  }
-  record.status = cancellation.previousStatus || "Booked";
-  delete record.cancellation;
-  return { plotRecord, action: "Cancellation undone" };
-}
-
-async function handleCancellation(request, response, pathname, session, { send, isAdmin, readBody, readDatabase, writeDatabase, serializeDatabaseMutation }) {
-  const match = /^\/api\/bookings\/([^/]+)\/(cancel|settlement|undo-cancel)$/.exec(pathname);
+async function handleCancellation(request, response, pathname, session, { send, isAdmin, readBody, readDatabase, writeDatabase, serializeDatabaseMutation, photoExists }) {
+  const match = /^\/api\/bookings\/([^/]+)\/(cancel|settlement|plan|application)$/.exec(pathname);
   if (!match || request.method !== "POST") return send(response, 404, { error: "API route not found." });
   if (!isAdmin(session)) return send(response, 403, { error: "Only an administrator can cancel a booking or record its refund." });
   const input = await readBody(request);
@@ -118,8 +138,9 @@ async function handleCancellation(request, response, pathname, session, { send, 
     const record = data.records.find(item => item.id === decodeURIComponent(match[1]) && item.module === "registration");
     if (!record) return send(response, 404, { error: "Booking not found." });
     const at = new Date().toISOString();
-    const result = match[2] === "cancel" ? cancel(data, record, input, session, at)
-      : match[2] === "settlement" ? settle(record, input, session, at) : undo(data, record, at);
+    const result = match[2] === "cancel" ? cancel(data, record, input, session, at, photoExists)
+      : match[2] === "settlement" ? settle(record, input, session, at)
+      : match[2] === "application" ? attachApplication(record, input, photoExists) : plan(record, input);
     if (result.error) return send(response, result.status, { error: result.error });
     record.updatedAt = at;
     log(data, session, result.action, record, at);
@@ -128,4 +149,4 @@ async function handleCancellation(request, response, pathname, session, { send, 
   });
 }
 
-module.exports = { handleCancellation };
+module.exports = { handleCancellation, findPlot, newId, paise, parse, text, validDate };

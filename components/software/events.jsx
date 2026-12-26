@@ -46,7 +46,6 @@ import { salesModulePrefix } from "./SalesCommissionViews.jsx";
 import {
   downloadAllotmentLetter,
   downloadRegistrationPdf,
-  downloadPaymentReceipt,
   downloadPaymentNoc,
 } from "./documents.js";
 import { downloadPartnerTransactionPdf } from "./PartnerPortal.jsx";
@@ -558,8 +557,6 @@ function attachEvents(signal) {
           downloadAllotmentLetter(action.dataset.id);
         if (type === "registration-pdf")
           downloadRegistrationPdf(action.dataset.id);
-        if (type === "payment-receipt")
-          downloadPaymentReceipt(action.dataset.id);
         if (type === "payment-noc") downloadPaymentNoc(action.dataset.id);
         if (type === "partner-transaction-pdf")
           downloadPartnerTransactionPdf(action.dataset.id);
@@ -845,7 +842,7 @@ function attachEvents(signal) {
       if (event.target.matches("[data-plot-size]"))
         updatePlotArea(event.target.closest("form"));
       if (event.target.matches("[data-plot-finance-input]"))
-        updatePlotFinancials(event.target.closest("form"));
+        updatePlotFinancials(event.target.closest("form"), event.target);
     },
     { signal },
   );
@@ -879,7 +876,7 @@ function attachEvents(signal) {
       if (event.target.matches("[data-plot-size]"))
         updatePlotArea(event.target.closest("form"));
       if (event.target.matches("[data-plot-finance-input]"))
-        updatePlotFinancials(event.target.closest("form"));
+        updatePlotFinancials(event.target.closest("form"), event.target);
       if (event.target.matches("[data-plot-partner-control]"))
         refreshPartnerCommission(event.target);
     },

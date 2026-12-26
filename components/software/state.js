@@ -542,7 +542,7 @@ const accountModuleIds = new Set([
 const moduleGroups = [
   {
     label: "Buyers",
-    moduleIds: ["customer-ledger", "customer-management"],
+    moduleIds: ["customer-ledger", "customer-management", "booking-cancellation"],
     keepGroup: true,
     opensFirst: true, // clicking the heading opens the first page too
   },

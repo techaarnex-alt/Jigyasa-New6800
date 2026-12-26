@@ -23,9 +23,10 @@ export const operationReports = {
     description:
       "Review registration payments across all plots or choose one booking.",
   },
-  "project-report": {
-    label: "Project Report",
-    description: "Review plot inventory by project, block, and status.",
+  "booking-cancellation": {
+    label: "Cancellation",
+    description:
+      "Cancel a booking, then pay or collect the money in monthly EMIs.",
   },
 };
 
