@@ -1,2 +1,5 @@
 password.key
 payment-proofs/
+sessions.json*
+backups/
+data.json.*

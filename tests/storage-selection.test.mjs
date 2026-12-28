@@ -23,7 +23,19 @@ test('existing local ERP administrator is detected instead of starting browser s
 test('existing browser accounts retain their original workspace',async () => {
   const storage = selector({ browser:{ version:1,users:[{ role:'Administrator' }] },server:{ available:true,setupRequired:false } });
   assert.equal((await storage.select()).mode,'local');
-  assert.equal(storage.probes,0);
+});
+
+test('the shared live server is used on every device, even one that kept its own data before',async () => {
+  for (const setupRequired of [true,false]) {
+    const storage = selector({ preference:'local',browser:{ version:1,users:[{ role:'Administrator' }] },server:{ available:true,shared:true,setupRequired } });
+    assert.deepEqual(await storage.select(),{ mode:'server',reason:'shared-server' });
+    assert.equal(storage.preference,'server');
+  }
+});
+
+test('a failed check keeps a browser that has its own data working',async () => {
+  const storage = selector({ browser:{ version:1,users:[{ role:'Administrator' }] },serverError:true });
+  assert.equal((await storage.select()).mode,'local');
 });
 
 test('fresh static installation uses browser storage when no existing account is found',async () => {
@@ -63,7 +75,7 @@ test('browser storage failure can still recover the existing file-based account'
 test('saved browser source with missing records and a session reports loss rather than setup',async () => {
   const storage = selector({ preference:'local',session:true });
   await assert.rejects(storage.select(),/no longer contains the workspace/);
-  assert.equal(storage.probes,0);
+  assert.equal(storage.probes,1);
 });
 
 test('parallel startup calls resolve once and malformed browser storage is preserved',async () => {

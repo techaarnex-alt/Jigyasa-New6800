@@ -1,3 +1,4 @@
+import { updateEvent } from "./liveSignals.js";
 import { openPartnerAccount } from "./navigation.js";
 import { NumberCard } from "./NumberCard.jsx";
 import {
@@ -1646,6 +1647,10 @@ export function mountSalesCommission(
     state.data = await api("/api/sales-commission");
     render();
   }
+  // Somebody else saved something: show it, unless a form is open here.
+  window.addEventListener(updateEvent, () => {
+    if (state.data && !busy && !state.dialog) refresh().catch(() => {});
+  }, { signal });
   async function send(payload) {
     const result = await api("/api/sales-commission", {
       method: "POST",

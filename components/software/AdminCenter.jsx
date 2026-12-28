@@ -1,3 +1,4 @@
+import { useUpdates } from "./liveSignals.js";
 import { useCallback, useEffect, useState } from "react";
 import { api, roleLabel, showNotice } from "./session.js";
 import { state, modules } from "./state.js";
@@ -124,6 +125,7 @@ export function AdminCenter() {
   const [tab, setTab] = useState("activity");
   const [data, setData] = useState(null);
   const [secret, setSecret] = useState("");
+  const update = useUpdates();
 
   const load = useCallback(async () => {
     const [records, users, sales] = await Promise.all([api("/api/records"), api("/api/users"), api("/api/sales-commission")]);
@@ -137,7 +139,7 @@ export function AdminCenter() {
   useEffect(() => {
     load().catch((error) => showNotice(error.message, "error"));
     api("/api/admin-center/status").then((result) => setUnlocked(result.unlocked), () => {});
-  }, [load]);
+  }, [load, update]);
 
   async function run(path, body, done = "Saved.") {
     try {

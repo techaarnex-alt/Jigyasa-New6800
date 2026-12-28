@@ -829,27 +829,28 @@ export function Testimonials(){
   );
 }
 
+// Opens a WhatsApp chat with the office, with the form's details already typed in.
+export function callBackLink({name,phone,site}){
+  const text=["Hello Jigyasa Group, I would like a call back.","",`Name: ${name.trim()}`,`Phone: ${phone.trim()}`,`Interested in: ${site}`].join("\n");
+  return `https://wa.me/919336081002?text=${encodeURIComponent(text)}`;
+}
+
 export function Contact(){
-  const { api } = useSite();
   const [form,setForm]=useState({name:"",phone:"",site:"Metro Homes",website:""});
-  const [status,setStatus]=useState("idle");
-  const [errorMsg,setErrorMsg]=useState("");
-  const [sentPhone,setSentPhone]=useState("");
+  const [sentLink,setSentLink]=useState("");
   const update=(e)=>setForm(f=>({...f,[e.target.name]:e.target.value}));
-  const submit=async(e)=>{
+  const submit=(e)=>{
     e.preventDefault();
-    if(status==="sending") return;
-    setStatus("sending"); setErrorMsg("");
-    try{
-      await api.post("/api/enquiries",{name:form.name.trim(),phone:form.phone.trim(),site:form.site,website:form.website});
-      setSentPhone(form.phone.trim());
-      setForm({name:"",phone:"",site:"Metro Homes",website:""});
-      setStatus("done");
-    }catch(err){
-      const apiMsg=err?.response?.data?.error;
-      setErrorMsg(apiMsg||"We could not send your request right now. Please call +91 93360 81002 and we will help directly.");
-      setStatus("error");
-    }
+    if(form.website) return; // hidden field: only bots fill it
+    const link=callBackLink(form);
+    // Opened inside the click itself, otherwise the browser blocks the new tab.
+    const tab=window.open(link,"_blank");
+    // Also kept in the office software (Follow Up), where the site runs with its server.
+    // keepalive finishes it even when this page itself moves on to WhatsApp.
+    fetch("/api/enquiries",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json"},body:JSON.stringify({name:form.name.trim(),phone:form.phone.trim(),site:form.site,website:""})}).catch(()=>{});
+    if(tab) tab.opener=null; else window.location.href=link;
+    setSentLink(link);
+    setForm({name:"",phone:"",site:"Metro Homes",website:""});
   };
   return (
     <section className="jit-section jit-contact" id="contact">
@@ -872,8 +873,8 @@ export function Contact(){
           </div>
         </div>
         <div className="jit-form" data-reveal style={{"--d":".1s"}}>
-          {status==="done" ? (
-            <div><h3>Request received</h3><p className="hint">A coordinator will call you shortly on {sentPhone}. For anything urgent, call +91 93360 81002.</p></div>
+          {sentLink ? (
+            <div role="status"><h3>One last step: press Send in WhatsApp</h3><p className="hint">Your details are typed in the WhatsApp chat. Press Send there and a coordinator will call you. You can also call +91 93360 81002.</p><a className="jit-btn jit-btn-gold" href={sentLink} target="_blank" rel="noopener noreferrer">Open WhatsApp again</a></div>
           ) : (
             <form onSubmit={submit} noValidate={false}>
               <h3>Request a call back</h3>
@@ -884,9 +885,8 @@ export function Contact(){
                 <select id="enq-site" name="site" value={form.site} onChange={update}><option>Metro Homes</option><option>Sant Vihar</option><option>Marbella Homes</option><option>Not sure yet</option></select>
               </div>
               <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={form.website} onChange={update} style={{position:"absolute",left:"-9999px",width:"1px",height:"1px",opacity:0}}/>
-              <button className="jit-btn jit-btn-gold" type="submit" disabled={status==="sending"}>{status==="sending"?"Sending…":"Request Call Back"}</button>
-              {status==="error" && <div className="jit-form-note" role="alert" style={{color:"#a32020"}}>{errorMsg}</div>}
-              <div className="jit-form-note">By submitting, you agree to be contacted regarding this enquiry.</div>
+              <button className="jit-btn jit-btn-gold" type="submit">Request Call Back</button>
+              <div className="jit-form-note">This opens WhatsApp with your details filled in. By submitting, you agree to be contacted regarding this enquiry.</div>
             </form>
           )}
         </div>

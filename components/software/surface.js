@@ -7,8 +7,9 @@ export function attachSurface(nextSurface) {
   };
 }
 
-export function renderScreen(screen) {
-  surface?.setScreen(screen);
+// With keep, the screen is updated in place: open lists, filters and typed text stay as they are.
+export function renderScreen(screen, { keep = false } = {}) {
+  surface?.setScreen(screen, keep);
 }
 
 export function renderNotice(message, type) {

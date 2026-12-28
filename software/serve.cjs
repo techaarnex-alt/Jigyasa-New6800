@@ -3,7 +3,16 @@
 // needs this backend. Run: npm run build && npm run serve   (PORT and JIGYASA_DATA_PATH are optional).
 const http = require("node:http");
 const path = require("node:path");
+const { mkdirSync } = require("node:fs");
 const { readFile, stat } = require("node:fs/promises");
+
+// One shared copy of the data for every device. Must be set before server.cjs is loaded.
+process.env.JIGYASA_SHARED = "1";
+// Hostinger replaces the whole app folder (…/domains/<site>/hbuilds/…) on every deploy, so there
+// the data is kept in the home folder instead.
+const hosted = /^(.*?)[\\/]domains[\\/].*[\\/]hbuilds[\\/]/.exec(__dirname + path.sep);
+if (!process.env.JIGYASA_DATA_PATH && hosted) process.env.JIGYASA_DATA_PATH = path.join(hosted[1], "jigyasa-data", "data.json");
+if (process.env.JIGYASA_DATA_PATH) mkdirSync(path.dirname(process.env.JIGYASA_DATA_PATH), { recursive: true, mode: 0o700 });
 const serveSoftware = require("./server.cjs");
 
 const distPath = path.resolve(__dirname, "../dist");
@@ -15,7 +24,9 @@ const mimeTypes = {
 };
 
 function serveStatic(request, response) {
-  const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+  let pathname;
+  try { pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname); }
+  catch { response.writeHead(400); return response.end("Bad request"); }
   const target = path.join(distPath, pathname === "/" ? "index.html" : pathname);
   if (target !== distPath && !target.startsWith(distPath + path.sep)) {
     response.writeHead(403); return response.end("Forbidden");
@@ -30,5 +41,10 @@ function serveStatic(request, response) {
 }
 
 http.createServer((request, response) => {
-  serveSoftware(request, response, () => serveStatic(request, response));
-}).listen(port, () => console.log(`Jigyasa website + software running at http://localhost:${port}  (staff login: /software)`));
+  // One bad request must not stop the site for everyone.
+  Promise.resolve(serveSoftware(request, response, () => serveStatic(request, response))).catch((error) => {
+    console.error(error);
+    if (!response.headersSent) response.writeHead(400);
+    response.end();
+  });
+}).listen(port, () => console.log(`Jigyasa website + software running at http://localhost:${port}  (staff login: /software)\nData file: ${process.env.JIGYASA_DATA_PATH || "software/data.json"}`));

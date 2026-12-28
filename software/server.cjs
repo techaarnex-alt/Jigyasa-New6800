@@ -1,6 +1,6 @@
-const { randomBytes, scryptSync, timingSafeEqual } = require("node:crypto");
+const { pbkdf2Sync, randomBytes, scryptSync, timingSafeEqual } = require("node:crypto");
 const { existsSync } = require("node:fs");
-const { mkdir, readFile, rename, writeFile } = require("node:fs/promises");
+const { mkdir, readFile, rename, rm, stat, writeFile } = require("node:fs/promises");
 const path = require("node:path");
 const operationsSchema = import("../features/staff-operations/operations-schema.js");
 const { handleSales, salesAgentRole, registrationSalesOptions, assignRegistrationSale, attachPartnerAccount } = require("./sales-commission.cjs");
@@ -12,6 +12,8 @@ const { handleAdminCenter } = require("./admin-center.cjs");
 const { handleCancellation } = require("./cancellation.cjs");
 const { handlePayments } = require("./payments.cjs");
 const { partnerCredentials } = require("./partner-credentials.cjs");
+const { SessionStore, tokenKey } = require("./sessions.cjs");
+const { handleBackup, dailyCopy } = require("./backup.cjs");
 
 const localDatabasePath = path.join(__dirname, "data.json");
 const legacyDatabasePath = path.resolve(__dirname, "../../data.json");
@@ -23,7 +25,9 @@ const builtSoftwarePath = path.join(__dirname, "../dist/software/software.html")
 const proofDirectory = path.join(path.dirname(databasePath), "payment-proofs");
 const proofName = /^[a-f0-9]{32}\.(jpg|png|webp)$/;
 const proofTypes = { jpg:"image/jpeg", png:"image/png", webp:"image/webp" };
-const sessions = new Map();
+const sessions = new SessionStore(path.join(path.dirname(databasePath), "sessions.json"));
+// Set by serve.cjs: this server holds the one copy of the data that every device uses.
+const sharedServer = process.env.JIGYASA_SHARED === "1";
 const sessionDuration = 1000 * 60 * 60 * 8;
 let databaseMutationQueue = Promise.resolve();
 const supportedModules = new Set(["buyers", "project-status", "registration", "promoter", "daybook", "investor", "registry", "hr", "attendance", "follow-up", "calls", "kisan", "expenses", "report", "admin", "accounts", "notes", "plot-management", "partner-management", "finance-management", "land-management", "driver-management", "vehicle-management", "crm", "visitor-management", "customer-management", "task-management", "project-report", "pending-balance-report", "franchise-buyers", "franchise-booking", "franchise-pendency", "franchise-dues", "franchise-sale-report", "franchise-plot-hold", "franchise-partners", "franchise-partner-accounts", "franchise-partner-transactions"]);
@@ -40,8 +44,30 @@ const managedRoles = new Set(["Employee", "Franchise", "Partner", "Account"]);
 // Public website call-back requests: unauthenticated, so keep it small, validated and rate-limited.
 const enquiryAttempts = new Map();
 const enquirySites = new Set(["Metro Homes", "Sant Vihar", "Marbella Homes", "Not sure yet"]);
+// Behind the hosting company's proxy every visitor has the same socket address.
+function visitorAddress(request) {
+  const forwarded = sharedServer ? String(request.headers["x-forwarded-for"] || "").split(",").at(-1).trim() : "";
+  return forwarded || String(request.socket?.remoteAddress || "unknown");
+}
+// Ten wrong passwords for one login from one place: wait 15 minutes.
+const loginFailures = new Map();
+const loginWindow = 15 * 60 * 1000;
+function recentLoginFailures(key) {
+  const now = Date.now();
+  for (const [name, times] of loginFailures) if (now - times.at(-1) > loginWindow) loginFailures.delete(name);
+  return (loginFailures.get(key) || []).filter((time) => now - time < loginWindow);
+}
+// Accounts moved from browser storage keep their password: those hashes are PBKDF2 and shorter.
+function passwordMatches(user, password) {
+  if (!user?.passwordHash) return false;
+  const expected = Buffer.from(user.passwordHash, "hex");
+  const provided = expected.length === 32
+    ? pbkdf2Sync(String(password || ""), user.salt, user.passwordIterations, 32, "sha256")
+    : scryptSync(String(password || ""), user.salt, 64);
+  return expected.length === provided.length && timingSafeEqual(provided, expected);
+}
 function enquiryRateLimited(request) {
-  const key = String(request.socket?.remoteAddress || "unknown");
+  const key = visitorAddress(request);
   const now = Date.now();
   const recent = (enquiryAttempts.get(key) || []).filter((time) => now - time < 10 * 60 * 1000);
   if (recent.length >= 5) { enquiryAttempts.set(key, recent); return true; }
@@ -81,24 +107,58 @@ async function readDatabase() {
 }
 
 async function writeDatabase(data) {
+  await dailyCopy(databasePath);
   const temporaryPath = `${databasePath}.${randomBytes(8).toString("hex")}.tmp`;
   await writeFile(temporaryPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
   await rename(temporaryPath, databasePath);
 }
 
+// During a deploy the old and the new process can run together; only one may write at a time.
+async function lockDatabase() {
+  const lock = `${databasePath}.lock`;
+  for (;;) {
+    try {
+      await mkdir(lock);
+      return () => rm(lock, { recursive: true, force: true });
+    } catch (error) {
+      if (!["EEXIST", "EPERM"].includes(error.code)) throw error;
+      const age = Date.now() - (await stat(lock).then((info) => info.mtimeMs, () => Date.now()));
+      if (age > 20_000) await rm(lock, { recursive: true, force: true });
+      else await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+}
+
+// Changes whenever anything is saved. Open screens ask for it to know when to reload.
+async function databaseVersion() {
+  const info = await stat(databasePath);
+  return `${info.mtimeMs}-${info.size}`;
+}
+
+// The form was opened before somebody else saved the same record.
+function changedMeanwhile(request, existing) {
+  const seen = request.headers["x-record-version"];
+  return Boolean(existing && seen && seen !== existing.updatedAt);
+}
+const changedMessage = "Someone else changed this record while you had it open. The latest details are loaded now. Check them and save again.";
+
 function serializeDatabaseMutation(work) {
-  const task = databaseMutationQueue.catch(() => {}).then(work);
+  const task = databaseMutationQueue.catch(() => {}).then(async () => {
+    const release = await lockDatabase();
+    try { return await work(); } finally { await release(); }
+  });
   databaseMutationQueue = task.catch(() => {});
   return task;
 }
 
 function getToken(request) {
   const header = request.headers.authorization || "";
-  return header.startsWith("Bearer ") ? header.slice(7) : "";
+  return header.startsWith("Bearer ") ? tokenKey(header.slice(7)) : "";
 }
 
 function requireSession(request, response) {
   const token = getToken(request);
+  sessions.sync();
   const session = sessions.get(token);
   if (!session || session.expiresAt < Date.now()) {
     sessions.delete(token);
@@ -131,11 +191,15 @@ function assignCustomerId(data, record, existing) {
 }
 
 async function readBody(request, limit = 1_000_000) {
-  let body = "";
+  // Joined before decoding, so a Hindi letter split between two chunks is not damaged.
+  const chunks = [];
+  let size = 0;
   for await (const chunk of request) {
-    body += chunk;
-    if (body.length > limit) throw new Error("Request is too large.");
+    chunks.push(Buffer.from(chunk));
+    size += chunk.length;
+    if (size > limit) throw new Error("Request is too large.");
   }
+  const body = Buffer.concat(chunks).toString("utf8");
   return body ? JSON.parse(body) : {};
 }
 
@@ -167,7 +231,8 @@ function createUser({ username, password, name, role, employeeRecordId = "" }) {
 function sessionFor(user) {
   const token = randomBytes(32).toString("hex");
   const session = { username: user.username, name: user.name, role: user.role, expiresAt: Date.now() + sessionDuration };
-  sessions.set(token, session);
+  for (const [key, saved] of sessions) if (saved.expiresAt < Date.now()) sessions.delete(key);
+  sessions.set(tokenKey(token), session);
   return { token, user: { name: user.name, role: user.role, username: user.username } };
 }
 
@@ -244,7 +309,7 @@ function recordFrom(input, existing) {
 async function handleApi(request, response, pathname) {
   if (pathname === "/api/setup-status" && request.method === "GET") {
     const data = await readDatabase();
-    return send(response, 200, { setupRequired: data.users.length === 0 });
+    return send(response, 200, { setupRequired: data.users.length === 0, ...(sharedServer ? { shared: true } : {}) });
   }
 
   if (pathname === "/api/setup" && request.method === "POST") {
@@ -267,11 +332,14 @@ async function handleApi(request, response, pathname) {
 
   if (pathname === "/api/login" && request.method === "POST") {
     const { username, password, accessType } = await readBody(request);
+    const attempt = `${visitorAddress(request)} ${cleanText(username, 80).toLowerCase()}`;
+    const failures = recentLoginFailures(attempt);
+    if (failures.length >= 10) return send(response, 429, { error: "Too many wrong passwords. Try again after 15 minutes." });
     const data = await readDatabase();
     const user = data.users.find((candidate) => candidate.username.toLowerCase() === cleanText(username, 80).toLowerCase());
-    const providedHash = user ? scryptSync(String(password || ""), user.salt, 64) : null;
-    const expectedHash = user?.passwordHash ? Buffer.from(user.passwordHash, "hex") : null;
-    const valid = Boolean(user && providedHash && expectedHash?.length === providedHash.length && timingSafeEqual(providedHash, expectedHash));
+    const valid = passwordMatches(user, password);
+    if (valid) loginFailures.delete(attempt);
+    else loginFailures.set(attempt, [...failures, Date.now()]);
     const requestedRole = cleanText(accessType, 40).toLowerCase();
     const roleMatches = !requestedRole || requestedRole === String(user?.role || "").toLowerCase() || (requestedRole === "admin" && isAdmin(user)) || (requestedRole === "partner" && user?.role === salesAgentRole);
     if (!valid || !roleMatches) return send(response, 401, { error: "Incorrect login ID, password, or access type." });
@@ -332,6 +400,13 @@ async function handleApi(request, response, pathname) {
   }
   if (auth.session.role === salesAgentRole && pathname !== "/api/password" && !(pathname === "/api/records" && request.method === "GET")) {
     return send(response,403,{ error:"This action is outside your sales workspace." });
+  }
+  if (pathname === "/api/changes" && request.method === "GET") {
+    return send(response, 200, { version: await databaseVersion() });
+  }
+  if (pathname.startsWith("/api/storage/")) {
+    return handleBackup(request, response, pathname, auth.session, { isAdmin, send, readBody, readDatabase, writeDatabase, serializeDatabaseMutation,
+      databasePath, proofDirectory, signOutAll: () => { for (const key of [...sessions.keys()]) sessions.delete(key); } });
   }
   if (pathname === "/api/amount-edit/unlock" && request.method === "POST") {
     const { id, kind, password } = await readBody(request, 4096);
@@ -489,8 +564,7 @@ async function handleApi(request, response, pathname) {
         String(newPassword || "").length > 128 || currentPassword === newPassword)) {
         return send(response,400,{ error:"Choose a different password of at most 128 characters for your active sales account." });
       }
-      const currentHash = user ? scryptSync(String(currentPassword || ""), user.salt, 64) : null;
-      const valid = Boolean(user && currentHash && timingSafeEqual(currentHash, Buffer.from(user.passwordHash, "hex")));
+      const valid = passwordMatches(user, currentPassword);
       if (!valid) return send(response, 400, { error: "Your current password is incorrect." });
       user.salt = randomBytes(16).toString("hex");
       user.passwordHash = scryptSync(String(newPassword), user.salt, 64).toString("hex");
@@ -525,6 +599,7 @@ async function handleApi(request, response, pathname) {
       const existing = input.id ? data.records.find(record => record.id === input.id && record.module === input.module) : null;
       if (input.id && !existing) return send(response, 404, { error:"Record not found." });
       if (existing && !canModifyRecord(auth.session, existing)) return send(response, 403, { error:"You cannot edit this record." });
+      if (changedMeanwhile(request, existing)) return send(response, 409, { error: changedMessage });
       const attendance = input.module === "attendance-request";
       const review = attendance && isAdmin(auth.session);
       if (review && !existing) return send(response, 400, { error:"Choose an existing attendance request to review." });
@@ -623,6 +698,8 @@ async function handleApi(request, response, pathname) {
       if (prepared.error) return send(response, prepared.status || 400, { error: prepared.error });
       if (prepared.changes.some(({ existing }) => existing && !canModifyRecord(auth.session, existing)))
         return send(response, 403, { error: "You do not have permission to change this plot inventory record." });
+      if (prepared.changes.length === 1 && changedMeanwhile(request, prepared.changes[0].existing))
+        return send(response, 409, { error: changedMessage });
       const records = [];
       const amountScopes = [];
       for (const { input, existing } of prepared.changes) {
@@ -673,6 +750,7 @@ async function handleApi(request, response, pathname) {
       if (!supportedModules.has(input.module) && !existing) return send(response, 400, { error: "This dashboard module is not available." });
       if (["partner-management", "franchise-partners"].includes(input.module) && !existing) return send(response, 400, { error: "Create partners from Partner Management so each partner receives a login ID and password." });
       if (!canModifyModule(auth.session, input.module) || (existing && !canModifyRecord(auth.session, existing))) return send(response, 403, { error: "You do not have permission to change this module or record." });
+      if (changedMeanwhile(request, existing)) return send(response, 409, { error: changedMessage });
       if (!isAdmin(auth.session)) input.owner = existing?.owner || auth.session.username;
       if (input.module === "attendance" && !isAdmin(auth.session)) {
         if (!/^LOCATION:-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?;accuracy:\d+/i.test(String(input.reference || ""))) return send(response, 400, { error: "Current device location is required before attendance can be marked." });

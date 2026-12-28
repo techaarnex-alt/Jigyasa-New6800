@@ -20,10 +20,10 @@ import { Module } from "./Records.jsx";
 import { boot } from "./boot.js";
 import { renderLogin } from "./SessionScreens.jsx";
 
-function renderApp() {
+function renderApp({ keep = false } = {}) {
   const module = modules.find((item) => item.id === state.active);
   if (state.active === "change-password") {
-    renderScreen(<PasswordPage />);
+    renderScreen(<PasswordPage />, { keep });
     return;
   }
   const salesSection =
@@ -52,6 +52,7 @@ function renderApp() {
           notify={showNotice}
         />}
       </StaffLayout>,
+      { keep },
     );
     return;
   }
@@ -61,6 +62,7 @@ function renderApp() {
   }
   renderScreen(
     state.active === "dashboard" ? <Dashboard /> : <Module module={module} />,
+    { keep },
   );
 }
 

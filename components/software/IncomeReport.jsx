@@ -1,5 +1,6 @@
 // Account > Project Income Report: what each project and block earns after company cost and
 // partner commission. Everything is read from Plot Management, Registration and Partner Management.
+import { useUpdates } from "./liveSignals.js";
 import { PagedTable } from "./Paged.jsx";
 import { useEffect, useState } from "react";
 import { showDate } from "./cellValue.jsx";
@@ -120,6 +121,7 @@ function ReportTable({ title, hint, columns, rows, footer, empty }) {
 export function IncomeReport() {
   const [sales, setSales] = useState(null);
   const [error, setError] = useState("");
+  const update = useUpdates();
   useEffect(() => {
     let active = true;
     api("/api/sales-commission").then(
@@ -129,7 +131,7 @@ export function IncomeReport() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [update]);
   const report = sales && incomeData(sales);
   const plotItems = (field) =>
     report.plots.filter((plot) => plot[field]).map(({ record, status, ...plot }) => ({ record, status, value: formatMoney(plot[field]) }));

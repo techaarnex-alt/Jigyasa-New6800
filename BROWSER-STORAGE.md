@@ -1,5 +1,7 @@
 # Browser storage and static hosting
 
+> For one shared copy of the data on every device, see [LIVE-SERVER.md](LIVE-SERVER.md). When the site runs with `software/serve.cjs`, every browser uses that server automatically.
+
 The ERP now defaults to **automatic storage detection**. It preserves an existing saved browser workspace or existing file-based ERP account. Only a new installation without either uses browser storage and initial setup. Setup, login, partner accounts, records, documents, bookings, payments, commissions and portal workflows can run in browser storage without a backend server.
 
 At startup, the app checks for populated browser storage, then checks the existing `/api/setup-status` endpoint for an established account. When it finds the original local-file administrator, it uses that data source and the existing login. It saves the selected source in `localStorage` (`jigyasa-erp-storage-source`). Once selected, an unavailable source does not silently switch to a new empty workspace. An existing session without accessible records also blocks initial setup.

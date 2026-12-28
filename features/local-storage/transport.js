@@ -24,7 +24,7 @@ const selectStorage = createStorageSelector({
     if (!response.headers.get('Content-Type')?.includes('application/json')) return { available:false };
     const data = await response.json().catch(() => null);
     if (typeof data?.setupRequired !== 'boolean') throw new Error('The existing ERP returned an invalid storage status. Initial setup has not been started.');
-    return { available:true,setupRequired:data.setupRequired };
+    return { available:true,setupRequired:data.setupRequired,shared:data.shared === true };
   },
 });
 

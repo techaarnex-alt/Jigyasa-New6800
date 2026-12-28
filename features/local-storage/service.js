@@ -146,7 +146,8 @@ export function createLocalErp({ storage = browserDatabase, lock = withWorkspace
         function requireModule(module) { if (!canModifyModule(user,module)) fail('You cannot change this module.',403); }
         function existingRecord(id) { const record = db.records.find(r => r.id === id); if (!record) fail('Record not found.',404); return record; }
 
-        if (path === '/api/logout' && method === 'POST') { delete db.localSessions[token]; dirty = true; send(null,200,{ ok:true }); }
+        if (path === '/api/changes' && method === 'GET') send(null,200,{ version:String(expectedRevision) });
+        else if (path === '/api/logout' && method === 'POST') { delete db.localSessions[token]; dirty = true; send(null,200,{ ok:true }); }
         else if (path === '/api/records' && method === 'GET') send(null,200,{ records:db.records.filter(r => canAccessRecord(user,r)),activity:isAdmin(user) ? db.activity.slice(0,100) : [],user:publicUser(user) });
         else if (path === '/api/sales-commission') {
           if (input.action === 'reveal-password') fail('Passwords are stored as hashes in browser mode. Reset the password to issue new temporary credentials.',409);

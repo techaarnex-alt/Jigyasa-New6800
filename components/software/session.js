@@ -3,6 +3,7 @@ import { state } from "./state.js";
 import { renderLogin } from "./SessionScreens.jsx";
 import { amountEditToken } from "./amountEditing.js";
 import { partnerRequest } from "./partnerView.js";
+import { noteWrite, recordVersion, requestUpdate } from "./liveSignals.js";
 import { erpFetch } from "../../features/local-storage/transport.js";
 
 function esc(value) {
@@ -35,10 +36,12 @@ function showNotice(message, type = "success") {
 async function api(url, options = {}, { redirectOnUnauthorized = true } = {}) {
   url = partnerRequest(url, options);
   const amountToken = amountEditToken(url, options);
+  if (options.method && options.method !== "GET") noteWrite();
   const headers = {
     ...(options.body ? { "Content-Type": "application/json" } : {}),
     ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
     ...(amountToken ? { "X-Amount-Edit-Token": amountToken } : {}),
+    ...recordVersion(url, options),
     ...(options.headers || {}),
   };
   const response = await erpFetch(url, { ...options, headers });
@@ -54,6 +57,7 @@ async function api(url, options = {}, { redirectOnUnauthorized = true } = {}) {
     }
     throw Object.assign(new Error(message), { status: 401 });
   }
+  if (response.status === 409) requestUpdate();
   if (!response.ok)
     throw new Error(result.error || "That action could not be completed.");
   return result;

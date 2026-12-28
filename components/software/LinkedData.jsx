@@ -1,6 +1,7 @@
 // Shows, inside a section, the data that other sections have saved for it.
 // Nothing is copied: every row is read from the original record, so edits and
 // deletions there show up here on their own.
+import { useUpdates } from "./liveSignals.js";
 import { PagedTable } from "./Paged.jsx";
 import { bookingTotal } from "../../features/erp-core/booking-price.js";
 import { cellValue } from "./cellValue.jsx";
@@ -174,10 +175,11 @@ const ledgerModes = {
 
 function Money({ mode }) {
   const [commission, setCommission] = useState(null);
+  const update = useUpdates();
   useEffect(() => {
     if (!isAdmin()) return;
     api("/api/sales-commission", {}, { redirectOnUnauthorized: false }).then(setCommission, () => {});
-  }, []);
+  }, [update]);
   const found = moneyRows(commission).filter((row) => !mode || mode.test(row.mode));
   const sum = (key) => rupees(found.reduce((total, row) => total + row[key], 0));
   return (

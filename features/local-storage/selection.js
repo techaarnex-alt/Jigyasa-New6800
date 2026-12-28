@@ -5,6 +5,12 @@ export function createStorageSelector({ loadBrowser, probeServer, getPreference 
     selection ||= (async () => {
       const preference = getPreference();
       if (preference === 'server') return { mode:'server',reason:'saved-source' };
+      // The live server is the one copy for every device, also in a browser that kept its own data before.
+      const shared = await probeServer().catch(error => ({ error }));
+      if (shared.shared) {
+        setPreference('server');
+        return { mode:'server',reason:'shared-server' };
+      }
       let browser, browserError;
       try { browser = await loadBrowser(); } catch (error) { browserError = error; }
       if (browser && (!Array.isArray(browser.users) || browser.version !== 1)) throw new Error('The saved browser workspace could not be recognized. Existing data has not been replaced.');
@@ -18,7 +24,8 @@ export function createStorageSelector({ loadBrowser, probeServer, getPreference 
         if (hasSession()) throw new Error('This browser no longer contains the workspace for your saved login. Restore its backup; no new administrator has been created.');
         return { mode:'local',reason:'saved-source' };
       }
-      const server = await probeServer();
+      if (shared.error) throw shared.error;
+      const server = shared;
       if (server.available && !server.setupRequired) {
         setPreference('server');
         return { mode:'server',reason:'existing-file' };

@@ -6,6 +6,7 @@ import { boot } from "./boot.js";
 import { AmountEditDialog } from "./AmountEditDialog.jsx";
 import { attachAmountEditing } from "./amountEditing.js";
 import { api } from "./session.js";
+import { attachLiveUpdates } from "./liveUpdates.js";
 
 export default function StaffSoftware() {
   const [screen, setScreen] = useState({ revision: 0, content: null });
@@ -15,10 +16,10 @@ export default function StaffSoftware() {
     const controller = new AbortController();
     let timer;
     const detach = attachSurface({
-      setScreen(content) {
+      setScreen(content, keep) {
         flushSync(() =>
           setScreen((previous) => ({
-            revision: previous.revision + 1,
+            revision: previous.revision + (keep ? 0 : 1),
             content,
           })),
         );
@@ -31,6 +32,7 @@ export default function StaffSoftware() {
     });
     attachEvents(controller.signal);
     attachAmountEditing(api, controller.signal);
+    attachLiveUpdates(controller.signal);
     queueMicrotask(() => {
       if (!controller.signal.aborted) void boot();
     });

@@ -1,5 +1,6 @@
 // Account > Accounts Summary. Read-only: every figure is worked out from entries
 // saved in Daybook, Expenses and other sections, so nothing is typed twice.
+import { useUpdates } from "./liveSignals.js";
 import { PagedTable } from "./Paged.jsx";
 import { NumberCard } from "./NumberCard.jsx";
 import { cellValue, showDate } from "./cellValue.jsx";
@@ -282,10 +283,11 @@ function All({ rows }) {
 export function AccountSummary() {
   const [commission, setCommission] = useState(null);
   const [range, setRange] = useState({ from: "", to: "" });
+  const update = useUpdates();
   useEffect(() => {
     if (!isAdmin()) return;
     api("/api/sales-commission", {}, { redirectOnUnauthorized: false }).then(setCommission, () => {});
-  }, []);
+  }, [update]);
   const view = state.accountView || "overview";
   const rows = entries(commission).filter(
     (row) => (!range.from || row.date >= range.from) && (!range.to || (row.date && row.date <= range.to)),
