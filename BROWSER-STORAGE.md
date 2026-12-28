@@ -22,7 +22,7 @@ This hosts the app files on Hostinger. The records still live in the visitor's b
 
 ## Backups and moving data
 
-On any admin page, open **Saved in this browser → Backup & restore** and download a full JSON backup. It contains accounts (password hashes), ERP records and uploaded files, but no active sessions or readable password copies.
+As admin, open **Backup & Restore** (last in the menu) and download a full JSON backup. It contains accounts (password hashes), ERP records and uploaded files, but no active sessions or readable password copies.
 
 On a different browser/device or after changing domains, first create a local administrator so you can open the restore tools. Select the exported file, review its record/account counts, and choose **Replace browser data with this backup**. Restore replaces that browser's workspace and invalidates sessions. Sign in using an account from the restored backup. Invalid files and failed writes preserve the previous saved workspace.
 

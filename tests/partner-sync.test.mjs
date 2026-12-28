@@ -108,7 +108,7 @@ test('customer receipts, tasks, targets, announcements and cancellation reach th
 
 test('a booking request follows what the admin does with the plot',async () => {
   const { admin,shivam,piyush,book,plot } = await office();
-  const ask = number => shivam.act(sales,{ action:'portal-save',section:'bookings',name:'Rohit',mobile:'9000000005',plotId:plot(number).id,bookingAmount:'1000',plan:'EMI' });
+  const ask = number => shivam.act(sales,{ action:'portal-save',section:'bookings',name:'Rohit',mobile:'9000000005',plotId:plot(number).id,bookingAmount:'1000',plan:'Installments (EMI)',emiDuration:'12 months',paymentMode:'Cash' });
   await ask('1'); await ask('2');
   await book('1',shivam); await book('2',piyush);
   const rows = (await shivam.see()).portal.rows.filter(r => r.section === 'bookings');
@@ -116,4 +116,28 @@ test('a booking request follows what the admin does with the plot',async () => {
   assert.equal(rows.find(r => r.plotNumber === '2').status,'Pending');
   assert.match(rows.find(r => r.plotNumber === '2').response,/now booked/);
   assert.equal((await admin(sales)).portal.rows.find(r => r.plotNumber === '1').status,'Registered');
+});
+
+test('a partner booking request reaches the admin with every detail and closes when it is registered',async () => {
+  const { admin,shivam,piyush,plot } = await office();
+  const ask = values => shivam.act(sales,{ action:'portal-save',section:'bookings',name:'Rohit Singh',mobile:'9000000005',guardianName:'Mahesh Singh',email:'rohit@example.com',address:'12 MG Road, Lucknow',plotId:plot('1').id,bookingAmount:'5000',plan:'Installments (EMI)',emiDuration:'24 months',paymentMode:'UPI',discount:'2000',notes:'Corner side please',...values });
+  await assert.rejects(ask({ emiDuration:'' }));
+  await assert.rejects(ask({ plan:'Later' }));
+  await ask();
+  const [request] = (await admin('/api/records')).bookingRequests;
+  assert.deepEqual([request.agentName,request.name,request.guardianName,request.email,request.address,request.project,request.block,request.plotNumber,request.price,request.bookingAmount,request.emiDuration,request.paymentMode,request.discount,request.unavailable],
+    ['Shivam Yadav','Rohit Singh','Mahesh Singh','rohit@example.com','12 MG Road, Lucknow','Park','A','1',10000000,500000,'24 months','UPI',200000,'']);
+  await ask({ plotId:plot('2').id,plan:'Full Payment' });
+  const register = (number,agent,extra) => admin('/api/records',{ module:'registration',title:'Rohit Singh',contact:'9000000005',registrationPlotId:plot(number).id,salesAssociateId:agent.id,notes:'REGISTRATION_FORM:' + JSON.stringify({ project:'Park',block:'A',plotNumber:number,name:'Rohit Singh',mobile:'9000000005',basicPrice:'100000',bookingAmount:'5000',bookingDate:'2026-12-01' }),...extra });
+  const { record } = await register('1',shivam,{ bookingRequestId:request.id });
+  let left = (await admin('/api/records')).bookingRequests;
+  assert.deepEqual(left.map(r => r.plotNumber),['2']);
+  const seen = (await shivam.see()).portal.rows.find(r => r.id === request.id);
+  assert.deepEqual([seen.status,seen.bookingId],['Registered',record.id]);
+  // The other plot goes to somebody else: the admin is told instead of booking it twice.
+  await register('2',piyush,{ bookingRequestId:left[0].id });
+  left = (await admin('/api/records')).bookingRequests;
+  assert.match(left[0].unavailable,/now booked/);
+  await admin(sales,{ action:'portal-review',id:left[0].id,status:'Rejected',response:'Plot given to another buyer' });
+  assert.equal((await admin('/api/records')).bookingRequests.length,0);
 });

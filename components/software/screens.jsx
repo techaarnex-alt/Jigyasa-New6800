@@ -13,6 +13,7 @@ import {
 } from "./navigation.js";
 import { salesModulePrefix, salesSections } from "./SalesCommissionViews.jsx";
 import { StaffLayout } from "./Layout.jsx";
+import { BackupPage } from "./BackupPage.jsx";
 import { asText } from "./viewProps.jsx";
 import { api, showNotice } from "./session.js";
 import { Dashboard } from "./HomeScreens.jsx";
@@ -24,6 +25,10 @@ function renderApp({ keep = false } = {}) {
   const module = modules.find((item) => item.id === state.active);
   if (state.active === "change-password") {
     renderScreen(<PasswordPage />, { keep });
+    return;
+  }
+  if (state.active === "backup-restore" && isAdmin()) {
+    renderScreen(<BackupPage />, { keep });
     return;
   }
   const salesSection =
@@ -69,6 +74,7 @@ function renderApp({ keep = false } = {}) {
 async function loadDashboard({ restoreSession = false } = {}) {
   state.active = "dashboard";
   state.viewAs = null;
+  state.bookingRequest = null;
   state.selectedId = "";
   state.search = "";
   renderScreen(
@@ -88,6 +94,7 @@ async function loadDashboard({ restoreSession = false } = {}) {
     );
     state.records = result.records;
     state.activity = result.activity || [];
+    state.bookingRequests = result.bookingRequests || [];
     state.user = result.user;
     state.users = isAdmin()
       ? (await api("/api/users", {}, { redirectOnUnauthorized: false })).users

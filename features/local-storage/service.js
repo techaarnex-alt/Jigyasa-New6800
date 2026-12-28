@@ -148,7 +148,7 @@ export function createLocalErp({ storage = browserDatabase, lock = withWorkspace
 
         if (path === '/api/changes' && method === 'GET') send(null,200,{ version:String(expectedRevision) });
         else if (path === '/api/logout' && method === 'POST') { delete db.localSessions[token]; dirty = true; send(null,200,{ ok:true }); }
-        else if (path === '/api/records' && method === 'GET') send(null,200,{ records:db.records.filter(r => canAccessRecord(user,r)),activity:isAdmin(user) ? db.activity.slice(0,100) : [],user:publicUser(user) });
+        else if (path === '/api/records' && method === 'GET') send(null,200,{ records:db.records.filter(r => canAccessRecord(user,r)),activity:isAdmin(user) ? db.activity.slice(0,100) : [],...(isAdmin(user) ? { bookingRequests:partnerPortal.pendingBookings(db) } : {}),user:publicUser(user) });
         else if (path === '/api/sales-commission') {
           if (input.action === 'reveal-password') fail('Passwords are stored as hashes in browser mode. Reset the password to issue new temporary credentials.',409);
           await sales.handleSales(request,{},session,services);
@@ -231,7 +231,10 @@ export function createLocalErp({ storage = browserDatabase, lock = withWorkspace
             plotRecord = recordFrom({ ...plot,status:changed.plotStatus,notes:changed.plotNotes },plot,user); put(db,plotRecord); log(db,user,'Updated',plotRecord);
           }
           put(db,record);
-          if (input.module === 'registration' && input.salesAssociateId) sales.assignRegistrationSale(db,record.id,input.salesAssociateId,session);
+          if (input.module === 'registration' && input.salesAssociateId) {
+            sales.assignRegistrationSale(db,record.id,input.salesAssociateId,session);
+            if (isAdmin(user)) partnerPortal.completeBooking(db,text(input.bookingRequestId,80),record,session);
+          }
           log(db,user,previous ? 'Updated' : 'Created',record); dirty = true; send(null,200,{ record,...(plotRecord ? { plotRecord } : {}),...(inventoryRecords.length ? { inventoryRecords } : {}) });
         } else if (path === '/api/operations' && method === 'POST') {
           requireModule(input.module);

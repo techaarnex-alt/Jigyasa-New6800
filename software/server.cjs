@@ -12,6 +12,7 @@ const { handleAdminCenter } = require("./admin-center.cjs");
 const { handleCancellation } = require("./cancellation.cjs");
 const { handlePayments } = require("./payments.cjs");
 const { partnerCredentials } = require("./partner-credentials.cjs");
+const partnerPortal = require("./partner-portal.cjs");
 const { SessionStore, tokenKey } = require("./sessions.cjs");
 const { handleBackup, dailyCopy } = require("./backup.cjs");
 
@@ -585,7 +586,7 @@ async function handleApi(request, response, pathname) {
     const activity = isAdmin(auth.session) ? (data.activity || []).slice(0, 100) : [];
     const salesAccount = auth.session.role === salesAgentRole ? data.users.find(user => user.username === auth.session.username) : null;
     if (salesAccount && !data.salesCommission?.agents.find(agent => agent.username === salesAccount.username)?.active) return send(response,403,{ error:"Your sales account is inactive." });
-    return send(response, 200, { records, activity, user: { name: auth.session.name, role: auth.session.role, username: auth.session.username,
+    return send(response, 200, { records, activity, ...(isAdmin(auth.session) ? { bookingRequests: partnerPortal.pendingBookings(data) } : {}), user: { name: auth.session.name, role: auth.session.role, username: auth.session.username,
       ...(salesAccount ? { mustChangePassword:Boolean(salesAccount.salesMustChange), permissions:data.salesCommission.agents.find(agent => agent.username === salesAccount.username)?.permissions } : {}) } });
   }
 
@@ -798,7 +799,10 @@ async function handleApi(request, response, pathname) {
       else data.records.unshift(record);
       data.records.unshift(...inventoryRecords);
       if (agentId) {
-        try { assignRegistrationSale(data,record.id,agentId,auth.session); }
+        try {
+          assignRegistrationSale(data,record.id,agentId,auth.session);
+          if (isAdmin(auth.session)) partnerPortal.completeBooking(data, cleanText(input.bookingRequestId,80), record, auth.session);
+        }
         catch (error) {
           if (!error.status) throw error;
           return send(response,error.status,{ error:error.message });

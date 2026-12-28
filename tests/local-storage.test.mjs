@@ -148,7 +148,7 @@ test('competing local booking requests cannot claim the same plot',async () => {
   const agent = (await admin('/api/sales-commission')).body.agents[0];
   await admin('/api/sales-commission',{ action:'portal-control',agentId:agent.id,permissions:Object.keys(config.sections),projects:['Park'],sponsorId:'',kyc:'Pending',level:'' });
   const login = await client(service)('/api/login',credential), own = client(service,login.body.token);
-  const request = { action:'portal-save',section:'bookings',name:'Buyer',mobile:'9876542222',plotId:plot.id,bookingAmount:'1000',plan:'Cash' };
+  const request = { action:'portal-save',section:'bookings',name:'Buyer',mobile:'9876542222',plotId:plot.id,bookingAmount:'1000',plan:'Full Payment',paymentMode:'Cash' };
   const results = await Promise.all([own('/api/sales-commission',request),own('/api/sales-commission',request)]);
   assert.deepEqual(results.map(r => r.status).sort(),[200,409]);
 });

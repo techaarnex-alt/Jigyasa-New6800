@@ -6,6 +6,7 @@
   FiBriefcase,
   FiCalendar,
   FiCreditCard,
+  FiDatabase,
   FiDollarSign,
   FiEye,
   FiEyeOff,
@@ -92,6 +93,7 @@ const navIconFor = {
   "sales-commission-support": "help",
   "sales-commission-profile": "person",
   "change-password": "key",
+  "backup-restore": "backup",
   logout: "logout",
 };
 
@@ -110,6 +112,7 @@ const icons = {
   investor: FiDollarSign,
   shield: FiShield,
   key: FiKey,
+  backup: FiDatabase,
   logout: FiLogOut,
   calendar: FiCalendar,
   note: FiFile,

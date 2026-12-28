@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./session.js";
 
-export function RegistrationAssociate({ bookingId }) {
+export function RegistrationAssociate({ bookingId, partnerId = "" }) {
   const [options, setOptions] = useState(null);
   const [error, setError] = useState("");
 
@@ -27,6 +27,8 @@ export function RegistrationAssociate({ bookingId }) {
       <select
         id="registration-sales-associate"
         name="salesAssociateId"
+        key={options ? "ready" : "loading"}
+        defaultValue={partnerId}
         disabled={!options || Boolean(options.assigned)}
       >
         {options?.assigned ? (

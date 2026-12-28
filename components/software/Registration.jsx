@@ -1,3 +1,4 @@
+import { BookingRequests, RequestInForm, requestToBooking } from "./BookingRequests.jsx";
 import { PagedList } from "./Paged.jsx";
 import { BookingPrice, withPlc } from "./BookingPrice.jsx";
 import { showDate } from "./cellValue.jsx";
@@ -301,7 +302,8 @@ function Registration() {
     (record) =>
       record.id === state.selectedId && record.module === "registration",
   );
-  const data = withPlc(registrationData(selected));
+  const request = selected ? null : state.bookingRequest;
+  const data = withPlc({ ...registrationData(selected), ...(request ? requestToBooking(request) : {}) });
   const charges = Array.isArray(data.discountCharges)
     ? data.discountCharges
     : [];
@@ -436,6 +438,7 @@ function Registration() {
             <span>{asText(showDate(data.bookingDate || todayInputValue()))}</span>
           </div>
         </section>
+        {!request && <BookingRequests />}
         <form id="registrationBookingForm" className="registration-form">
           <input
             type="hidden"
@@ -443,6 +446,7 @@ function Registration() {
             defaultValue={asText(selected?.id || "")}
           />
           <input type="hidden" name="module" defaultValue="registration" />
+          {request && <input type="hidden" name="bookingRequestId" defaultValue={request.id} />}
           <div className="registration-form-head">
             <div>
               <h2>Booking information form</h2>
@@ -454,6 +458,7 @@ function Registration() {
               )}
             </div>
           </div>
+          {request && <RequestInForm request={request} />}
           <div className="registration-form-body">
             <section className="registration-section">
               <h3>Personal information</h3>
@@ -505,7 +510,7 @@ function Registration() {
                   }),
                 )}
                 {staffChild(
-                  registrationTextField("Email address", "email", data, {
+                  registrationTextField("Email address (optional)", "email", data, {
                     type: "email",
                     placeholder: "name@example.com",
                   }),
@@ -523,14 +528,8 @@ function Registration() {
             <section className="registration-section">
               <h3>Booking details</h3>
               <div className="registration-fields">
-                {staffChild(
-                  registrationTextField(
-                    "Location (applied for)",
-                    "location",
-                    data,
-                    { full: true, placeholder: "Preferred location" },
-                  ),
-                )}
+                {/* No longer asked for; an older booking keeps the location it was saved with. */}
+                {data.location && <input type="hidden" name="location" defaultValue={data.location} />}
                 {staffChild(projectField)}
                 <label className="registration-field" htmlFor="registration-block">
                   <span>Block</span>
@@ -545,7 +544,7 @@ function Registration() {
                   required
                 />
                 <RegistrationPicker initial={data} />
-                <RegistrationAssociate bookingId={selected?.id} />
+                <RegistrationAssociate bookingId={selected?.id} partnerId={request?.agentId} />
                 {staffChild(
                   registrationTextField("Basic price", "basicPrice", data, {
                     type: "number",
@@ -553,7 +552,7 @@ function Registration() {
                     placeholder: "Filled from the plot, or enter",
                   }),
                 )}
-                <BookingPrice key={selected?.id || "new"} initial={data} existing={Boolean(selected)} />
+                <BookingPrice key={selected?.id || request?.id || "new"} initial={data} existing={Boolean(selected)} />
                 {staffChild(
                   registrationTextField(
                     "Booking amount",

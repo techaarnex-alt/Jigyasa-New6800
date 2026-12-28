@@ -4,7 +4,7 @@ import { requestEvent, updateEvent, writeCount } from "./liveSignals.js";
 import { isAdmin } from "./navigation.js";
 import { viewingPartner } from "./partnerView.js";
 import { renderApp } from "./screens.jsx";
-import { api } from "./session.js";
+import { api, showNotice } from "./session.js";
 import { state } from "./state.js";
 
 const every = 5000;
@@ -41,15 +41,19 @@ export function attachLiveUpdates(signal) {
       ]);
       // Something was saved or typed here meanwhile: this copy may be old already, so try again later.
       if (writes !== writeCount() || token !== state.token || viewingPartner() || (form?.isConnected && !force)) return;
-      const changed = JSON.stringify([state.records, state.users]) !== JSON.stringify([result.records, users.users]);
+      const requests = result.bookingRequests || [];
+      const changed = JSON.stringify([state.records, state.users, state.bookingRequests]) !== JSON.stringify([result.records, users.users, requests]);
+      const arrived = requests.filter((item) => !state.bookingRequests.some((known) => known.id === item.id));
       const first = !version;
       version = latest;
       state.activity = result.activity || [];
       if (changed) {
         state.records = result.records;
         state.users = users.users;
+        state.bookingRequests = requests;
         renderApp({ keep: true });
       }
+      if (arrived.length) showNotice(`New booking request from ${arrived[0].agentName}: ${arrived[0].name}, Plot ${arrived[0].plotNumber}. Open Registration.`);
       if (!first || changed) window.dispatchEvent(new Event(updateEvent));
     } catch {
       // No connection just now; the next check tries again.

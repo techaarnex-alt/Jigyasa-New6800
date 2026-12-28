@@ -174,7 +174,7 @@ function attachEvents(signal) {
         event.preventDefault();
         const form = event.target;
         const error = document.getElementById("loginError");
-        const button = form.querySelector("button");
+        const button = form.querySelector("button[type=submit]");
         error.textContent = "";
         button.disabled = true;
         button.textContent = "Signing in…";
@@ -198,7 +198,7 @@ function attachEvents(signal) {
         } catch (errorMessage) {
           error.textContent = errorMessage.message;
           button.disabled = false;
-          button.textContent = "Login to dashboard";
+          button.textContent = "Login";
         }
       }
       if (formId === "recordForm") {
@@ -540,6 +540,7 @@ function attachEvents(signal) {
           document.getElementById("title")?.focus();
         }
         if (type === "edit-registration" || type === "edit-registration-amount") {
+          state.bookingRequest = null;
           if (state.active === "registration") {
             state.selectedId = action.dataset.id;
             renderApp();
@@ -570,6 +571,7 @@ function attachEvents(signal) {
           document.getElementById("title")?.focus();
         }
         if (type === "new-registration") {
+          state.bookingRequest = null;
           state.selectedId = "";
           state.search = "";
           renderApp();

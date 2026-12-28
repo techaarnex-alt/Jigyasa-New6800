@@ -4,7 +4,7 @@ import { printMoneyHtml } from "./printMoney.js";
 import { emiSchedule, monthName } from "./emi.js";
 import { esc, showNotice } from "./session.js";
 import { moneyValue } from "./Dashboard.jsx";
-import { plotRecords, plotData, plotFinancials, plotArea } from "./Plots.jsx";
+import { plotProjects, plotRecords, plotData, plotFinancials, plotArea } from "./Plots.jsx";
 import { receiptStyles } from "./printStyles.js";
 import { state } from "./state.js";
 import { registrationData, todayInputValue } from "./Registration.jsx";
@@ -132,7 +132,8 @@ function downloadAllotmentLetter(id) {
   const customerId = data.customerId || data.formNumber || `CUST-${record.id}`;
   const project = data.project || data.location || "Project";
   const plotLabel = data.plotNumber || "—";
-  const siteAddress = data.siteAddress || data.location || "—";
+  const savedProject = plotProjects().map(plotData).find((item) => item.name === data.project);
+  const siteAddress = data.siteAddress || data.location || savedProject?.location || "—";
   const plcDescription = plcPercent
     ? `PLC @ ${plcPercent}% of BSP`
     : "Not applicable";
@@ -188,7 +189,7 @@ function downloadRegistrationPdf(id, targetWindow = null) {
     ["Mobile number", data.mobile || record.contact],
     ["Email address", data.email],
     ["Address", data.address],
-    ["Location applied for", data.location],
+    ...(data.location ? [["Location applied for", data.location]] : []),
     ["Project", data.project],
     ["Block", data.block],
     ["Plot number", data.plotNumber],

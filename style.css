@@ -2294,18 +2294,6 @@ h3 {
   flex: 1;
   min-width: 0;
 }
-.nav-current-label {
-  flex: none;
-  margin-left: auto;
-  padding: 3px 6px;
-  border: 1px solid #d7b35b;
-  border-radius: 5px;
-  background: #fff9e5;
-  color: #315332;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1.4;
-}
 .sidebar .module-btn.logout:hover {
   background: #fff4f4;
 }
@@ -3742,8 +3730,12 @@ textarea:focus {
 .ledger-cancel { color: #a5241f; border-color: #e5b4b1; }
 .ledger-badge.refund-pending, .ledger-badge.to-collect { background: #fff0c7; color: #7a5200; }
 .ledger-badge.settled { background: #d9f2df; color: #14532d; }
-/* Local ERP storage information and explicit backup/restore actions. */
-.local-storage-banner{background:#f3f7f3;border:1px solid #d9e5da;border-radius:12px;padding:13px 17px;margin-bottom:24px;color:#365741;font-size:12px}.local-storage-banner>div{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}.local-storage-banner strong{color:#15462d}.local-storage-banner span{color:#687c6b}.local-storage-banner summary{cursor:pointer;font-weight:600;margin-top:10px;color:#315e3d}.local-storage-actions{padding:10px 0 0;line-height:1.6}.local-storage-actions .btn{margin:0 10px 8px 0}.local-backup-input{display:inline-flex;flex-direction:column;gap:6px;font-size:11px;margin:10px 0}.local-backup-input input{background:white;max-width:100%}.local-storage-actions p{font-size:12px}
+/* Backup & Restore page */
+.backup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; align-items: start; }
+.backup-actions p { margin: 0 0 16px; line-height: 1.6; }
+.backup-actions input[type="file"] { max-width: 100%; padding: 10px; }
+.backup-confirm { margin-top: 18px; padding: 16px; border: 1px solid #e0bd5c; border-radius: 12px; background: #fff6dc; }
+.backup-actions .action-row { justify-content: flex-start; flex-wrap: wrap; }
 /* Shown while an administrator has a partner's account open. */
 .partner-view-bar{position:sticky;top:84px;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin-bottom:20px;padding:12px 16px;border:1px solid #e0bd5c;border-radius:12px;background:#fff6dc;color:#4d3f16;font-size:13px}.partner-view-bar .btn{width:auto;white-space:nowrap}
 
@@ -3937,3 +3929,24 @@ button.number-row:hover { background: #fff9e8; border-color: #e8ae2c; }
   .pager > div { width: 100%; margin: 0; justify-content: space-between; }
 }
 @media print { .pager { display: none; } }
+
+/* Booking requests from partners */
+.booking-requests { margin-bottom: 20px; }
+.booking-requests ul { list-style: none; margin: 0; display: grid; gap: 14px; }
+.booking-request { border: 1px solid #e6cd8b; border-radius: 14px; background: #fffbef; padding: 16px 18px; }
+.booking-request-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.booking-request h3 { margin: 0; font-size: 17px; }
+.booking-request h3 span { color: #14532d; font-weight: 600; margin-left: 6px; }
+.booking-request-head p { margin: 4px 0 0; color: #526a5b; font-size: 13px; }
+.booking-request .btn { width: auto; }
+.booking-request dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 20px; margin: 14px 0 0; }
+.booking-request dt { color: #526a5b; font-size: 12px; }
+.booking-request dd { margin: 2px 0 0; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.booking-request-reject { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #e6cd8b; }
+.booking-request-reject .plot-field { flex: 1 1 260px; }
+.booking-request-note { margin: 18px 24px 0; padding: 12px 16px; border: 1px solid #e0bd5c; border-radius: 12px; background: #fff6dc; }
+.booking-request-note p { margin: 0; line-height: 1.6; }
+.booking-request-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; width: 100%; margin-bottom: 16px; padding: 13px 18px; border: 1px solid #e0bd5c; border-radius: 14px; background: #fff3cf; color: #123524; font: inherit; text-align: left; cursor: pointer; }
+.booking-request-strip:hover { background: #ffebb3; }
+.booking-request-strip span { flex: 1 1 200px; min-width: 0; color: #4d3f16; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.nav-count { flex: none; min-width: 22px; padding: 2px 7px; border-radius: 999px; background: #a32020; color: #fff; font-size: 12px; font-weight: 700; line-height: 1.5; text-align: center; }

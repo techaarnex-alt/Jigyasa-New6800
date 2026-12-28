@@ -680,7 +680,7 @@ async function saveRegistrationBooking(pdfWindow = null) {
   const form = document.getElementById("registrationBookingForm");
   if (!form.reportValidity()) return;
   const raw = Object.fromEntries(new FormData(form));
-  const { salesAssociateId, ...booking } = raw;
+  const { salesAssociateId, bookingRequestId, ...booking } = raw;
   booking.block = raw.block || "";
   booking.discountCharges = [
     ...form.querySelectorAll('input[name="discountCharges"]:checked'),
@@ -719,6 +719,7 @@ async function saveRegistrationBooking(pdfWindow = null) {
       module: "registration",
       registrationPlotId: linkedPlot.id,
       salesAssociateId,
+      bookingRequestId,
       title: raw.name,
       contact: [raw.mobile, raw.email].filter(Boolean).join(" · "),
       reference,
@@ -738,6 +739,9 @@ async function saveRegistrationBooking(pdfWindow = null) {
     (record) => record.id === result.plotRecord.id,
   );
   if (plotIndex >= 0) state.records[plotIndex] = result.plotRecord;
+  state.bookingRequest = null;
+  if (bookingRequestId && salesAssociateId)
+    state.bookingRequests = state.bookingRequests.filter((request) => request.id !== bookingRequestId);
   state.selectedId = result.record.id;
   state.search = "";
   renderApp();

@@ -198,7 +198,7 @@ function apply(db, input, session, admin) {
   const target = admin ? data.agents.find(a => a.id === input.agentId) : agent;
   if (!target && !['resources', 'notifications'].includes(section)) fail('Select a partner.');
   const result = { id: previous?.id || randomUUID(), section, agentId: target?.id || '', createdAt: previous?.createdAt || stamp(), updatedAt: stamp() };
-  for (const [key, label, type, required] of def.fields) {
+  for (const [key, label, type, required, options] of def.fields) {
     if (key === 'file') { result.file = input.file ? fileValue(input.file) : previous?.file; if (required && !result.file) fail('Choose a document.'); continue; }
     const value = text(input[key], type === 'textarea' ? 2000 : 200);
     if (required && !value) fail(label + ' is required.');
@@ -206,6 +206,7 @@ function apply(db, input, session, admin) {
     else {
       if (value && type === 'date' && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)))) fail('Enter a valid date.');
       if (value && type === 'datetime-local' && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)))) fail('Enter a valid date and time.');
+      if (value && type === 'choice' && !options.includes(value)) fail('Choose ' + label.toLowerCase() + ' from the list.');
       if (value && type === 'month' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) fail('Enter a valid month.');
       if (value && type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) fail('Enter a valid email.');
       if (value && type === 'tel' && !/^\+?[\d ()-]{7,24}$/.test(value)) fail('Enter a valid mobile number.');
@@ -222,6 +223,7 @@ function apply(db, input, session, admin) {
     // Ownership changes are only available to administrators through this same form.
   }
   if (section === 'bookings') {
+    if (/^install/i.test(result.plan)) { if (!result.emiDuration) fail('Choose the EMI duration.'); } else result.emiDuration = '';
     const plot = plots(db).find(p => p.id === result.plotId && p.entity === 'plot');
     if (!plot || !admin && !projectsFor(db, agent).includes(plot.project)) fail('Plot not found.', 404);
     if (plot.status !== 'Available' || rows(db).some(r => r.section === 'bookings' && r.plotId === plot.id && r.id !== result.id && !['Rejected','Registered'].includes(r.status))) fail('This plot is no longer available for a booking request.', 409);
@@ -236,4 +238,33 @@ function apply(db, input, session, admin) {
   audit(db, session, previous ? 'Partner record updated' : 'Partner record created', result.id, previous ? cleanRow(previous) : null, cleanRow(result));
   return { id: result.id };
 }
-export default { view, apply, sections, can };
+// Requests that still wait for the administrator, with what the Registration form needs.
+function pendingBookings(db) {
+  const data = db.salesCommission;
+  if (!data?.portalRows) return [];
+  const byId = new Map(plots(db).map(p => [p.id, p]));
+  const detailsOf = record => { try { return JSON.parse(record.notes.slice('REGISTRATION_FORM:'.length)); } catch { return {}; } };
+  const bookedFor = row => db.records.some(record => {
+    if (record.module !== 'registration' || record.cancellation) return false;
+    const b = detailsOf(record);
+    return b.project === row.project && (b.block || '') === (row.block || '') && String(b.plotNumber) === String(row.plotNumber) &&
+      (data.assignments || []).some(a => a.sourceKey === 'booking:' + record.id && a.agentId === row.agentId);
+  });
+  return rows(db).filter(row => row.section === 'bookings' && ['Pending','Under Verification'].includes(row.status) && !bookedFor(row)).map(row => {
+    const plot = byId.get(row.plotId);
+    return { ...cleanRow(row), agentName: data.agents.find(a => a.id === row.agentId)?.name || row.agentId,
+      unavailable: !plot ? 'This plot is no longer in Plot Management.' : plot.status !== 'Available' ? 'This plot is now ' + plot.status.toLowerCase() + '. Reject the request with a reason.' : '' };
+  });
+}
+// The administrator saved the Registration form that a request had filled in.
+function completeBooking(db, requestId, record, session) {
+  const data = db.salesCommission;
+  const row = requestId && rows(db).find(r => r.id === requestId && r.section === 'bookings' && ['Pending','Under Verification'].includes(r.status));
+  if (!row || !data.assignments.some(a => a.sourceKey === 'booking:' + record.id && a.agentId === row.agentId)) return;
+  const before = { status: row.status };
+  const b = JSON.parse(record.notes.slice('REGISTRATION_FORM:'.length));
+  const samePlot = b.project === row.project && (b.block || '') === (row.block || '') && String(b.plotNumber) === String(row.plotNumber);
+  Object.assign(row, { status: 'Registered', bookingId: record.id, updatedAt: stamp(), ...(samePlot ? {} : { response: 'Booked on ' + [b.project, b.block, 'Plot ' + b.plotNumber].filter(Boolean).join(' / ') + ' instead.' }) });
+  audit(db, session, 'Partner request reviewed', row.id, before, { status: row.status, response: row.response });
+}
+export default { view, apply, sections, can, pendingBookings, completeBooking };

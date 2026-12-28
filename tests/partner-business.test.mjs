@@ -25,7 +25,7 @@ function client(db, role = 'Sales Agent', username = 'one') {
   };
 }
 const lead = (name = 'Buyer',mobile = '9876543210') => ({ action:'portal-save',section:'leads',name,mobile,project:'Park',status:'New Lead',notes:'First call',budget:'100000' });
-const booking = { action:'portal-save',section:'bookings',name:'Buyer',mobile:'9876543210',plotId:'plot',bookingAmount:'1000',plan:'Cash',discount:'0' };
+const booking = { action:'portal-save',section:'bookings',name:'Buyer',mobile:'9876543210',plotId:'plot',bookingAmount:'1000',plan:'Full Payment',paymentMode:'Cash',discount:'0' };
 
 test('partner sees only assigned inventory and masked bank details',async () => {
   const result = await client(fixture())();

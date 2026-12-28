@@ -2,16 +2,16 @@
 import { NavigationIcon } from "./Icons.jsx";
 import { useLayoutEffect, useRef } from "react";
 import { StaffLogo } from "./StaffLogo.jsx";
-import { navigationItems, isAccount, isPartner } from "./navigation.js";
+import { navigationItems, isAccount, isAdmin, isPartner } from "./navigation.js";
 import { initials, roleLabel } from "./session.js";
 import { state } from "./state.js";
 import { viewingPartner } from "./partnerView.js";
 import { LinkedData } from "./LinkedData.jsx";
-import { LocalStorageTools } from "./LocalStorageTools.jsx";
 
 function ModuleButton({ module }) {
   const active = state.active === module.id ||
     (module.id === "dashboard" && state.active === "sales-commission-overview");
+  const waiting = module.id === "registration" && isAdmin() ? state.bookingRequests.length : 0;
   return (
     <button
       className={
@@ -23,7 +23,7 @@ function ModuleButton({ module }) {
     >
       <NavigationIcon section={module.id} />
       <span className="nav-label">{module.navLabel || module.label}</span>
-      {active && <span className="nav-current-label" aria-hidden="true">Open</span>}
+      {waiting > 0 && <span className="nav-count" aria-label={waiting + " booking requests waiting"}>{waiting}</span>}
     </button>
   );
 }
@@ -68,7 +68,6 @@ function SidebarGroup({ group, nested = false }) {
             key={module.id}
           >
             <span className="nav-label">{module.navLabel || module.label}</span>
-            {state.active === module.id && <span className="nav-current-label" aria-hidden="true">Open</span>}
           </button>
         ))}
         {group.subgroups.map((subgroup) => (
@@ -125,6 +124,9 @@ function StaffSidebar() {
             <ModuleButton
               module={{ id: "change-password", label: "Change Password" }}
             />
+          )}
+          {isAdmin() && (
+            <ModuleButton module={{ id: "backup-restore", label: "Backup & Restore" }} />
           )}
           <button
             className="module-btn logout"
@@ -221,7 +223,6 @@ export function StaffLayout({ children }) {
               </button>
             </aside>
           )}
-          <LocalStorageTools />
           {children}
           <LinkedData />
         </main>

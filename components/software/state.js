@@ -592,6 +592,8 @@ const state = {
   setupRequired: false,
   records: [],
   activity: [],
+  bookingRequests: [], // sent by partners, waiting for the administrator
+  bookingRequest: null, // the one that fills the Registration form now
   active: "dashboard",
   search: "",
   selectedId: "",

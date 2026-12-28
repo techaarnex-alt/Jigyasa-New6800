@@ -132,6 +132,7 @@ export function AdminCenter() {
     // Other screens read from the same copy.
     state.records = records.records;
     state.activity = records.activity || [];
+    state.bookingRequests = records.bookingRequests || [];
     state.users = users.users;
     setData({ records: records.records, activity: records.activity || [], users: users.users, sales });
   }, []);

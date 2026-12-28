@@ -5,18 +5,18 @@ as a **Node.js web app** keeps all data on the server, so a change made on one d
 
 ## First time on Hostinger
 
-1. On the live site, in the browser that has your real data, open the software as admin and choose
-   **Backup & restore → Download full backup**. Keep this file safe. If more than one browser has data, download it from each.
+1. On the live site, in the browser that has your real data, open the software as admin and open
+   **Backup & Restore** (last in the menu) and choose **Download full backup**. Keep this file safe. If more than one browser has data, download it from each.
 2. On your PC, in this folder, run `npm run live`. It makes `jigyasa-live.tar.gz` (no saved data or passwords inside).
 3. In Hostinger: **Websites → Add website → Web app → Upload your files**, and choose that file.
    For a domain that is already in use, Hostinger asks you to remove the old website first. Try it on a temporary domain before that.
 4. Build settings: framework **Other**, Node version **22** or newer, package manager **npm**,
    build command `npm run build`, entry file `software/serve.cjs`, output directory empty. Then **Deploy**.
 5. Open `/software` at once and create the administrator. Until that is done, anybody who opens the page could do it.
-6. Bring the data: on the same address and browser as before, choose **Move it to the server**.
-   On a new address, choose **Backup & restore** and restore the file from step 1. Then sign in with your old login.
+6. Bring the data: on the same address and browser as before, open **Backup & Restore** and choose **Move it to the server**.
+   On a new address, restore there the file from step 1. Then sign in with your old login.
 
-The software on the PC can also give a backup: open it there as admin and use **Backup & restore**.
+The software on the PC can also give a backup: open it there as admin and use **Backup & Restore**.
 Restoring replaces everything on the server; it does not join two sets of data.
 
 ## Later updates

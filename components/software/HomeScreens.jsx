@@ -1,3 +1,4 @@
+import { BookingRequestStrip } from "./BookingRequests.jsx";
 import { bookings } from "./LinkedData.jsx";
 import { buyerKey } from "./BuyerLedger.jsx";
 import { NumberCard } from "./NumberCard.jsx";
@@ -148,6 +149,7 @@ function Dashboard() {
   const quote = dailyDashboardQuote();
   return (
     <StaffLayout>
+      <BookingRequestStrip />
       <section className="dashboard-view dashboard-summary">
         <section className="page-head dashboard-operations-head">
           <div>

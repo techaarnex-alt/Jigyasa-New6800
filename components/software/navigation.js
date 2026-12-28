@@ -75,6 +75,7 @@ function permittedModule(moduleId) {
   if (moduleId === "change-password" && viewingPartner()) return "dashboard";
   if (moduleId === "dashboard" || moduleId === "change-password")
     return moduleId;
+  if (moduleId === "backup-restore") return isAdmin() ? moduleId : "dashboard";
   if (moduleId === "project-report")
     return isAdmin() ? "project-status" : "dashboard";
   const destination =
@@ -91,10 +92,11 @@ function permittedModule(moduleId) {
   return module && canUseModule(module) ? destination : "dashboard";
 }
 
-function navigateTo(moduleId, { replace = false, selectedId = "" } = {}) {
+function navigateTo(moduleId, { replace = false, selectedId = "", request = null } = {}) {
   const activeModule = permittedModule(moduleId);
   state.active = activeModule;
   state.selectedId = activeModule === moduleId ? selectedId : "";
+  state.bookingRequest = request;
   state.search = "";
   state.projectStatusFormOpen = false;
   const targetHash =
@@ -119,6 +121,7 @@ function syncNavigationFromUrl() {
   if (state.active === activeModule && !left) return;
   state.active = activeModule;
   state.selectedId = "";
+  state.bookingRequest = null;
   state.search = "";
   state.projectStatusFormOpen = false;
   renderApp();
