@@ -14,7 +14,7 @@ const money = value => {
   return Math.round(Number(str) * 100);
 };
 const stamp = () => new Date().toISOString();
-const can = (agent, section) => agent.permissions == null || agent.permissions.includes(section);
+const can = (agent, section) => sections.includes(section) && (agent.permissions == null || agent.permissions.includes(section));
 const rows = db => db.salesCommission.portalRows || [];
 const customerPayments = record => (record?.payments || []).map(p => ({ id: p.id, receiptNo: p.receiptNo, date: p.date, amount: p.amount, mode: p.mode, reference: p.reference }));
 const cleanRow = row => { const { file, ...rest } = row; return { ...rest, ...(file ? { fileName: file.name, fileType: file.type } : {}) }; };
@@ -45,7 +45,7 @@ function plots(db) {
 }
 function visible(db, agent, row) {
   if (!can(agent, row.section) && !(row.section === 'leads' && can(agent, 'followups'))) return false;
-  if (['resources', 'notifications'].includes(row.section)) return row.status === 'Published' && (!row.agentId || row.agentId === agent.id) && (!row.project || projectsFor(db, agent).includes(row.project));
+  if (row.section === 'notifications') return row.status === 'Published' && (!row.agentId || row.agentId === agent.id) && (!row.project || projectsFor(db, agent).includes(row.project));
   return row.agentId === agent.id;
 }
 function reminders(db, agent) {
@@ -99,7 +99,8 @@ function view(db, session, admin, assignments = [], allAssignments = assignments
         total: sale.net + (sale.developmentCharges || 0), received: sale.received, remaining: sale.outstanding, bookingAmount: b.bookingAmount || '0', bookingDate: b.bookingDate || '', emiMonths: b.emiMonths || '',
         payments: customerPayments(record) };
     }) : [],
-    rows: [...rows(db).filter(r => admin || visible(db, agent, r)).map(r => cleanRow(followPlot(r, plotById, allAssignments))), ...(admin ? [] : reminders(db,agent))],
+    // Rows of a section that was taken out stay saved but are not sent.
+    rows: [...rows(db).filter(r => sections.includes(r.section) && (admin || visible(db, agent, r))).map(r => cleanRow(followPlot(r, plotById, allAssignments))), ...(admin ? [] : reminders(db,agent))],
     teamBusiness: admin || can(agent,'team') ? allAssignments.filter(s => teamIds.has(s.agentId) && s.agentId !== agent?.id && s.saleStatus === 'Sold' && !['Cancelled','Rejected'].includes(s.status)).map(s => ({ agentId:s.agentId, date:s.soldDate, total:s.net })) : [],
     team: admin || can(agent, 'team') ? safeAgents.filter(a => teamIds.has(a.id)).map(publicProfile) : [],
     ...(admin ? { legacyAccounts: db.users.filter(u => u.role === 'Partner').map(u => ({ username: u.username, name: u.name })), controls: safeAgents.map(a => ({ ...publicProfile(a), projects: projectsFor(db, a), permissions: a.permissions ?? sections, level: a.level || '', kyc: a.kyc || 'Pending' })) } : {}),
@@ -196,7 +197,7 @@ function apply(db, input, session, admin) {
   if (input.id && !previous) fail('Record not found.', 404);
   if (!admin && previous && !['leads', 'visits'].includes(section)) fail('Submitted requests are managed by the administrator.', 403);
   const target = admin ? data.agents.find(a => a.id === input.agentId) : agent;
-  if (!target && !['resources', 'notifications'].includes(section)) fail('Select a partner.');
+  if (!target && section !== 'notifications') fail('Select a partner.');
   const result = { id: previous?.id || randomUUID(), section, agentId: target?.id || '', createdAt: previous?.createdAt || stamp(), updatedAt: stamp() };
   for (const [key, label, type, required, options] of def.fields) {
     if (key === 'file') { result.file = input.file ? fileValue(input.file) : previous?.file; if (required && !result.file) fail('Choose a document.'); continue; }

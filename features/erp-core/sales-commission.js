@@ -217,7 +217,7 @@ function publicView(db, session, admin, sources) {
     agents:agents.map(agent => publicAgent(agent,db.users,admin)),
     tasks:(data.tasks || []).filter(task => allowed.has(task.agentId)),
     motivation:motivation(today()),
-    assignments:admin || financial || salesAccess || partnerPortal.can(agent,"targets") ? exposedAssignments : [],
+    assignments:admin || financial || salesAccess ? exposedAssignments : [],
     payments:admin ? data.payments.filter(payment => assignedIds.has(payment.assignmentId)) :
       financial ? data.payments.filter(payment => allowed.has(payment.agentId)).map(partnerPayment) : [],
     ...(admin ? { settings:data.settings, inventory:[...sources.values()], audit:data.audit.slice(0,250) } : {})

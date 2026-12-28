@@ -82,7 +82,7 @@ test('a partner sees only payments made to them, never the commission still due'
   assert.equal(full.payable,700000,'the admin still sees everything');
 });
 
-test('customer receipts, tasks, targets, announcements and cancellation reach the partner',async () => {
+test('customer receipts, tasks, announcements and cancellation reach the partner',async () => {
   const { admin,shivam,book,plot } = await office();
   const booking = await book('1',shivam);
   await admin(`/api/bookings/${booking.id}/payment`,{ amount:'5000',date:today(),mode:'Cash' });
@@ -91,11 +91,15 @@ test('customer receipts, tasks, targets, announcements and cancellation reach th
   assert.equal(seen.portal.customers[0].remaining,8500000);
   assert.equal(seen.assignments[0].received,1500000);
   await admin(sales,{ action:'add-task',agentId:shivam.id,title:'Call buyer',due:today() });
-  await admin(sales,{ action:'portal-save',section:'targets',agentId:shivam.id,name:'Target',period:today().slice(0,7),amount:'500000' });
+  // Targets and Marketing Resources were taken out of the partner portal.
+  for (const section of ['targets','resources']) {
+    assert.equal(Object.hasOwn(config.sections,section),false);
+    await assert.rejects(admin(sales,{ action:'portal-save',section,agentId:shivam.id,name:'Target',period:today().slice(0,7),amount:'500000' }));
+  }
   await admin(sales,{ action:'portal-save',section:'notifications',agentId:'',name:'Office closed',notes:'Holiday' });
   seen = await shivam.see();
   assert.equal(seen.tasks[0].title,'Call buyer');
-  assert.ok(seen.portal.rows.some(r => r.section === 'targets') && seen.portal.rows.some(r => r.name === 'Office closed') && seen.portal.rows.some(r => r.name === 'Task due: Call buyer'));
+  assert.ok(seen.portal.rows.some(r => r.name === 'Office closed') && seen.portal.rows.some(r => r.name === 'Task due: Call buyer'));
   const { id:photo } = await admin('/api/payment-proofs',{ image:'data:image/png;base64,' + png });
   await admin(`/api/bookings/${booking.id}/cancel`,{ date:today(),reason:'Buyer request',charge:'0',months:'3',application:photo });
   seen = await shivam.see();

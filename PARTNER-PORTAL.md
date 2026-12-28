@@ -26,9 +26,9 @@ Project and plot availability/prices are read from existing Plot Management reco
 
 Customers, sales and payment history come from existing registration/sales assignments. For commission, a partner sees only payments already made to them: calculated, approved, pending or payable amounts and the commission rate are never sent to the partner's account. EMI schedules reuse the existing interest-free EMI calculation and allocate verified collections in due-date order. Financial screens are read-only for partners. My Commissions totals the payments received for each plot sale and Wallet lists each payment, with PDF/XLSX exports. The existing admin approval/payment workflows remain authoritative.
 
-Team trees contain direct/indirect descendants, status and joining dates. Team business is aggregated from actual descendant sales without exposing customer files or team banking/contact details. Sponsor changes reject cycles. Targets show real sales against assigned monthly amounts and admin-controlled incentive statuses.
+Team trees contain direct/indirect descendants, status and joining dates. Team business is aggregated from actual descendant sales without exposing customer files or team banking/contact details. Sponsor changes reject cycles.
 
-Documents and resources accept PDF/JPG/PNG content up to 2 MB with type/signature checks. Document bytes are returned only by an authorized download action, not workspace responses. KYC documents remain private to their owner/admin; approved project resources are shared according to assignments. Photographs are stored as uploaded image content. The profile masks bank account numbers.
+Documents accept PDF/JPG/PNG content up to 2 MB with type/signature checks. Document bytes are returned only by an authorized download action, not workspace responses. KYC documents remain private to their owner/admin. Photographs are stored as uploaded image content. The profile masks bank account numbers.
 
 Notifications combine admin announcements with due follow-up/site visit/task reminders and commission payments made to the partner. Read state is saved per account. Support tickets have admin review/status/response workflows. Mutations and reviews are recorded in the existing sales audit trail.
 
