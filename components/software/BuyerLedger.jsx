@@ -1,5 +1,9 @@
 // Buyers > Buyer Ledger: what each buyer has paid for each plot, and what is left.
 // Read from Registration and Plot Management, so nothing is entered twice.
+import { PagedTable } from "./Paged.jsx";
+import { state } from "./state.js";
+import { NumberCard } from "./NumberCard.jsx";
+import { showDate } from "./cellValue.jsx";
 import { useState } from "react";
 import { bookings } from "./LinkedData.jsx";
 import { emiSchedule, rupees } from "./emi.js";
@@ -7,7 +11,7 @@ import { CancellationPage } from "./CancellationPage.jsx";
 
 const num = (value) => Number(String(value ?? "").replace(/[^\d.-]/g, "")) || 0;
 const today = () => new Date().toLocaleDateString("en-CA");
-export const showDate = (iso) => (iso ? iso.split("-").reverse().join("-") : "");
+export { showDate };
 
 // Money received after the booking amount is set against the oldest instalments first.
 function position(item) {
@@ -46,15 +50,15 @@ export function Table({ title, note, columns, rows, empty }) {
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table stack-table">
             <thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
             <tbody>
               {rows.map((row, index) => (
-                <tr key={index}>{row.map((value, cell) => <td key={cell}>{value === "" || value == null ? "—" : value}</td>)}</tr>
+                <tr key={index}>{row.map((value, cell) => <td key={cell} data-label={columns[cell]}>{value === "" || value == null ? "—" : value}</td>)}</tr>
               ))}
               {!rows.length && <tr><td colSpan={columns.length} className="empty">{empty}</td></tr>}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -129,9 +133,10 @@ export function BuyerPicker({ items, value, onChange, includeCancellation = fals
 }
 
 export function BuyerLedger() {
-  const [buyer, setBuyer] = useState("");
-
   const all = bookings().map((item) => ({ ...position(item), key: buyerKey(item) }));
+  // Opened from a buyer elsewhere, the ledger starts on that buyer.
+  const [buyer, setBuyer] = useState(() => all.find((item) => item.record.id === state.selectedId)?.key || "");
+
   const shown = buyer ? all.filter((item) => item.key === buyer) : all;
   const sum = (field) => shown.reduce((total, item) => total + item[field], 0);
 
@@ -141,27 +146,25 @@ export function BuyerLedger() {
       {buyer === "cancellation" ? <CancellationPage /> : <>
       <section className="dashboard-grid account-cards">
         {[
-          ["Plot value", rupees(sum("total")), `${shown.length} plot booking${shown.length === 1 ? "" : "s"}`],
-          ["Received", rupees(sum("received")), "Payment recorded so far"],
-          ["Balance", rupees(sum("balance")), "Still to come"],
-          ["Overdue", rupees(sum("overdue")), "EMI past its date"],
-        ].map(([label, value, note]) => (
-          <article className="metric" key={label}>
-            <div className="metric-label">{label}</div>
-            <div className="metric-number">{value}</div>
-            <div className="metric-note">{note}</div>
-          </article>
+          ["Plot value", "total", `${shown.length} plot booking${shown.length === 1 ? "" : "s"}`],
+          ["Received", "received", "Payment recorded so far"],
+          ["Balance", "balance", "Still to come"],
+          ["Overdue", "overdue", "EMI past its date"],
+        ].map(([label, field, note]) => (
+          <NumberCard key={label} label={label} value={rupees(sum(field))} note={note}
+            items={shown.filter((item) => item[field] > 0).map((item) => ({
+              key: item.record.id, title: item.name, info: [item.where, item.mobile], value: rupees(item[field]),
+              open: item.key === buyer ? null : () => setBuyer(item.key),
+            }))} />
         ))}
       </section>
       <Table
         title="Payments by buyer and plot"
         note={buyer ? "" : "Click a buyer’s name to see the payment details."}
-        columns={["Buyer", "Project", "Block", "Plot", "Booking date", "Plot value", "Received", "Balance", "Status", "Next EMI date", "Amount to pay"]}
+        columns={["Buyer", "Plot", "Booking date", "Plot value", "Received", "Balance", "Status", "Next EMI date", "Amount to pay"]}
         rows={shown.map((item) => [
           <button type="button" className="ledger-name" onClick={() => setBuyer(item.key)}>{item.name}</button>,
-          item.data.project,
-          item.data.block,
-          item.data.plotNumber,
+          item.where,
           showDate(item.date),
           item.total ? rupees(item.total) : "",
           rupees(item.received),

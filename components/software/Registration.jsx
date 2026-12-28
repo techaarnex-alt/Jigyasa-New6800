@@ -1,3 +1,6 @@
+import { PagedList } from "./Paged.jsx";
+import { BookingPrice, withPlc } from "./BookingPrice.jsx";
+import { showDate } from "./cellValue.jsx";
 import { RegistrationAssociate } from "./RegistrationAssociate.jsx";
 import { RegistrationPicker } from "./registrationControls.jsx";
 import { EmiPlan } from "./EmiPlan.jsx";
@@ -298,7 +301,7 @@ function Registration() {
     (record) =>
       record.id === state.selectedId && record.module === "registration",
   );
-  const data = registrationData(selected);
+  const data = withPlc(registrationData(selected));
   const charges = Array.isArray(data.discountCharges)
     ? data.discountCharges
     : [];
@@ -336,7 +339,7 @@ function Registration() {
                 {" · "}
                 {asText(item.mobile || record.contact || "No mobile number")}
                 {" · "}
-                {asText(item.bookingDate || shortDate(record.updatedAt))}
+                {asText(showDate(item.bookingDate) || shortDate(record.updatedAt))}
               </div>
             </div>
             <div className="record-actions">
@@ -430,7 +433,7 @@ function Registration() {
           </div>
           <div className="registration-date">
             BOOKING DATE
-            <span>{asText(data.bookingDate || todayInputValue())}</span>
+            <span>{asText(showDate(data.bookingDate || todayInputValue()))}</span>
           </div>
         </section>
         <form id="registrationBookingForm" className="registration-form">
@@ -547,9 +550,10 @@ function Registration() {
                   registrationTextField("Basic price", "basicPrice", data, {
                     type: "number",
                     required: true,
-                    placeholder: "Enter manually",
+                    placeholder: "Filled from the plot, or enter",
                   }),
                 )}
+                <BookingPrice key={selected?.id || "new"} initial={data} existing={Boolean(selected)} />
                 {staffChild(
                   registrationTextField(
                     "Booking amount",
@@ -571,7 +575,7 @@ function Registration() {
                     { full: true },
                   ),
                 )}
-                <EmiPlan initial={data} />
+                <EmiPlan initial={data} existing={Boolean(selected)} />
                 {staffChild(
                   registrationChoice(
                     "Mode of payment",
@@ -634,7 +638,7 @@ function Registration() {
               </div>
             </div>
           </div>
-          <div className="panel-body">{staffChild(history)}</div>
+          <PagedList className="panel-body" label="bookings">{staffChild(history)}</PagedList>
         </section>
       </main>
     </StaffLayout>

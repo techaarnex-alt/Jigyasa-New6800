@@ -1,5 +1,6 @@
 // Forms for Buyers > Cancellation: cancel a booking, then pay or collect the money in monthly instalments.
 // A cancellation is final. It is "Settled" only when every instalment is paid.
+import { showDate } from "./cellValue.jsx";
 import { useState } from "react";
 import { state } from "./state.js";
 import { api, showNotice } from "./session.js";
@@ -9,7 +10,6 @@ import { usePhotoUpload } from "./UpiProof.jsx";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const modes = ["Cash", "UPI", "Cheque", "RTGS/NEFT"];
-const showDate = (iso) => iso.split("-").reverse().join("-");
 const paise = (value) => Math.round((Number(value) || 0) * 100);
 
 // Positive: still to be refunded. Negative: still to be collected from the buyer.

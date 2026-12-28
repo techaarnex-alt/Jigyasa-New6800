@@ -6,6 +6,7 @@ import { registrationData } from "./Registration.jsx";
 import { registrationPaymentDetails } from "./documents.js";
 import { currencyInWords, formatPrintMoney } from "./printMoney.js";
 import { eReceiptStyles } from "./printStyles.js";
+import { fitOnePage } from "./printFit.js";
 
 const company = {
   brand: "Jigyasa Infratech Pvt. Ltd.",
@@ -59,7 +60,9 @@ export function printReceipt(record, paymentId, popup) {
   const { data, plot, rows, total } = bookingPayments(record);
   const row = rows.find((item) => item.id === (paymentId || ""));
   if (!row) throw new Error("This payment could not be found.");
-  const plc = plotFinancials(plot).plcAmount;
+  const plc = data.totalPrice ? moneyValue(data.plcAmount) || 0 : plotFinancials(plot).plcAmount;
+  const plcPercent = data.totalPrice ? data.plcPercent : plot.plcPercent;
+  const development = data.totalPrice ? moneyValue(data.developmentCharges) || 0 : 0;
   const area = plotArea(plot);
   const balance = total ? money(Math.max(total - row.paidTotal, 0)) : "—";
   const project = data.project || "";
@@ -77,10 +80,10 @@ export function printReceipt(record, paymentId, popup) {
     <section class="columns">${lines([
       ["Plot No./Project", `${plotName} (${project})`],
       ["Plot Rate", moneyValue(plot.rate) ? `${money(moneyValue(plot.rate))} SQ/FT` : ""],
-      ["Plot Amount", total ? money(total - plc) : ""],
+      ["Plot Amount", total ? money(total - plc - development) : ""],
       ["Due In Allotment", record.cancellation ? "Cancelled" : "Allotment Done"],
       ["Payment Plan", data.paymentPlan === "Installments" ? `Installments${data.emiMonths ? ` (${data.emiMonths} months)` : ""}` : "Full Payment/Custom Payment"],
-      ["Additional Charges", plc > 0 ? `PLC ${plot.plcPercent}%: ${money(plc)}` : ""],
+      ["Additional Charges", [plc > 0 && `PLC ${plcPercent}%: ${money(plc)}`, development > 0 && `Development: ${money(development)}`].filter(Boolean).join(", ")],
     ])}${lines([
       ["Area", area ? `${area.toLocaleString("en-IN", { useGrouping: false })} (Sq. Feet)` : ""],
       ["Dimension", moneyValue(plot.width) && moneyValue(plot.height) ? `(${plot.width} X ${plot.height})` : ""],
@@ -112,6 +115,7 @@ export function printReceipt(record, paymentId, popup) {
   popup.document.close();
   const logo = popup.document.querySelector("img");
   const print = () => {
+    fitOnePage(popup.document.querySelector(".e-receipt"));
     popup.focus();
     popup.print();
   };

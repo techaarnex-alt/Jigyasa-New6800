@@ -1,6 +1,9 @@
 // Shows, inside a section, the data that other sections have saved for it.
 // Nothing is copied: every row is read from the original record, so edits and
 // deletions there show up here on their own.
+import { PagedTable } from "./Paged.jsx";
+import { bookingTotal } from "../../features/erp-core/booking-price.js";
+import { cellValue } from "./cellValue.jsx";
 import { useEffect, useState } from "react";
 import { state } from "./state.js";
 import { api, showNotice } from "./session.js";
@@ -39,7 +42,7 @@ function bookings({ cancelled = false } = {}) {
             item.block === data.block &&
             String(item.number) === String(data.plotNumber),
         ) || {};
-      const total = num(plot.saleValue || data.basicPrice);
+      const total = num(record.cancellation ? plot.saleValue : bookingTotal(data, plot.saleValue || data.basicPrice));
       let received = num(plot.bookingAmount || data.bookingAmount);
       if (/^fully paid$/i.test(String(plot.paymentStatus || "").trim())) received = total;
       return {
@@ -133,8 +136,6 @@ function moneyRows(commission) {
 }
 
 function Panel({ title, note, columns, rows, empty }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? rows : rows.slice(0, 20);
   return (
     <section className="panel linked-panel">
       <div className="panel-head">
@@ -145,25 +146,20 @@ function Panel({ title, note, columns, rows, empty }) {
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table stack-table">
             <thead>
               <tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr>
             </thead>
             <tbody>
-              {shown.map((row, index) => (
-                <tr key={index}>{row.map((value, cell) => <td key={cell}>{value === "" || value == null ? "—" : value}</td>)}</tr>
+              {rows.map((row, index) => (
+                <tr key={index}>{row.map((value, cell) => <td key={cell} data-label={columns[cell]}>{value === "" || value == null ? "—" : cellValue(value)}</td>)}</tr>
               ))}
               {!rows.length && (
                 <tr><td colSpan={columns.length} className="empty">{empty}</td></tr>
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
-        {rows.length > 20 && (
-          <button type="button" className="btn btn-soft btn-small linked-show-all" onClick={() => setAll(!all)}>
-            {all ? "Show less" : `Show all ${rows.length}`}
-          </button>
-        )}
       </div>
     </section>
   );

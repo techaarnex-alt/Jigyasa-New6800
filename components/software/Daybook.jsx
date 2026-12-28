@@ -1,3 +1,5 @@
+import { PagedTable } from "./Paged.jsx";
+import { showDate } from "./cellValue.jsx";
 import { PrintMoney } from "./PrintMoney.jsx";
 import { isAmountField } from "../../features/staff-operations/amount-fields.js";
 import {
@@ -297,7 +299,7 @@ function DaybookLedger() {
         return (
           <tr>
             <td className="muted">{staffChild(index + 1)}</td>
-            <td>{asText(data.date)}</td>
+            <td>{asText(showDate(data.date))}</td>
             <td>
               <strong>{asText(data.party)}</strong>
             </td>
@@ -340,7 +342,7 @@ function DaybookLedger() {
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -365,7 +367,7 @@ function DaybookLedger() {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -518,7 +520,7 @@ function LekhPatr() {
           <td>{asText(data.customerName || data.party || "—")}</td>
           <td>{asText(data.khasraNumber || data.reference || "—")}</td>
           <td>{asText(data.addedBy || "—")}</td>
-          <td>{asText(data.date || "—")}</td>
+          <td>{asText(showDate(data.date) || "—")}</td>
           <td>
             <button
               className="btn btn-soft btn-small"
@@ -607,7 +609,7 @@ function LekhPatr() {
       </form>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -634,7 +636,7 @@ function LekhPatr() {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -793,7 +795,7 @@ function financeRows(records) {
             <td>
               {asText(data.description || `${data.category} (${data.party})`)}
             </td>
-            <td>{asText(data.date || "—")}</td>
+            <td>{asText(showDate(data.date) || "—")}</td>
             <td>{asText(data.mode || "—")}</td>
           </tr>
         ),
@@ -803,7 +805,7 @@ function financeRows(records) {
       };
     });
   return {
-    rows: rows.map((row) => row.html).join(""),
+    rows: staffList(rows.map((row) => row.html)),
     creditTotal,
     debitTotal,
     balance,
@@ -884,7 +886,7 @@ function FinanceLedger({ view }) {
       {staffChild(financeFilterBar())}
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -909,7 +911,7 @@ function FinanceLedger({ view }) {
               )}
               {staffChild(
                 isBoth && result.rows ? (
-                  <tr className="bg-[#FFF3C3]!">
+                  <tr className="bg-[#FFF3C3]!" data-total="">
                     <td colSpan="2">
                       <strong>Grand Total</strong>
                     </td>
@@ -933,7 +935,7 @@ function FinanceLedger({ view }) {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -984,7 +986,7 @@ function TodayEntry() {
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -1008,7 +1010,7 @@ function TodayEntry() {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -1028,7 +1030,7 @@ function ChequeLedger() {
           <td>{asText(data.chequeNumber || data.reference || "—")}</td>
           <td>{asText(data.bankName || "—")}</td>
           <td>{asText(data.branchName || "—")}</td>
-          <td>{asText(data.chequeDate || data.date || "—")}</td>
+          <td>{asText(showDate(data.chequeDate || data.date) || "—")}</td>
           <td>{asText(data.description || "—")}</td>
           <td>{asText(data.party || "—")}</td>
           <td>{asText(data.addedBy || state.user?.name || "—")}</td>
@@ -1059,7 +1061,7 @@ function ChequeLedger() {
       {staffChild(financeFilterBar({ cheque: true, query: "Enter Search" }))}
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -1087,7 +1089,7 @@ function ChequeLedger() {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -1115,7 +1117,7 @@ function OfficeExpenses() {
           <td>{asText(data.party || "—")}</td>
           <td>{daybookMoney(moneyValue(data.amount))}</td>
           <td>{asText(data.description || "—")}</td>
-          <td>{asText(data.date || "—")}</td>
+          <td>{asText(showDate(data.date) || "—")}</td>
           <td>{asText(data.mode || "—")}</td>
           <td>{asText(data.reference || "—")}</td>
         </tr>
@@ -1156,7 +1158,7 @@ function OfficeExpenses() {
       )}
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -1181,7 +1183,7 @@ function OfficeExpenses() {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -1206,7 +1208,7 @@ function PartnerAdvanced() {
             {daybookMoney(data.entryType === "Payment" ? amount : 0)}
           </td>
           <td>{asText(data.description || data.party || "—")}</td>
-          <td>{asText(data.date || "—")}</td>
+          <td>{asText(showDate(data.date) || "—")}</td>
         </tr>
       );
     }),
@@ -1251,7 +1253,7 @@ function PartnerAdvanced() {
           </button>
         </div>
         <div className="plot-table-wrap mt-[16px]!">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -1272,7 +1274,7 @@ function PartnerAdvanced() {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>

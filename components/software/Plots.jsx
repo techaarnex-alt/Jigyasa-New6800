@@ -1,3 +1,6 @@
+import { PagedTable } from "./Paged.jsx";
+import { NumberCard } from "./NumberCard.jsx";
+import { isCornerPlot, plotSides } from "./PlotCards.jsx";
 import { useState } from "react";
 import { state } from "./state.js";
 import {
@@ -61,6 +64,7 @@ function plotData(record) {
     type: "PLOT",
     quantity: "1",
     rate: record?.amount || "",
+    corner: "",
     plc: "No",
     plcPercent: "0",
     companyRate: "",
@@ -123,9 +127,8 @@ function plotArea(data) {
 // Shown when the mouse is over a plot in the plot map and in Registration.
 function plotTip(data) {
   const area = plotArea(data);
-  const sides = Number(data.width) > 0 && Number(data.height) > 0 ? `${data.width} × ${data.height}` : "";
-  const size = [sides, area && `${area.toLocaleString("en-IN")} sq ft`].filter(Boolean).join(" = ");
-  return `Plot ${data.number} · ${normalizePlotStatus(data.status)}\nSize: ${size || "not entered"}`;
+  const size = [plotSides(data), area && `${area.toLocaleString("en-IN")} sq ft`].filter(Boolean).join(" = ");
+  return `Plot ${data.number} · ${normalizePlotStatus(data.status)}\nSize: ${size || "not entered"}${isCornerPlot(data) ? "\nCorner plot" : ""}${plotFinancials(data).plcPercent ? `\nPLC ${plotFinancials(data).plcPercent}%` : ""}`;
 }
 
 function plotMoney(value) {
@@ -556,34 +559,14 @@ function PlotOverview() {
           sold, hold, free, or cancelled status.
         </p>
         <div className="insight-grid">
-          <article className="insight-card">
-            <div className="insight-label">Projects</div>
-            <div className="insight-value">{staffChild(projects.length)}</div>
-            <div className="insight-note">Configured projects</div>
-          </article>
-          <article className="insight-card">
-            <div className="insight-label">Blocks</div>
-            <div className="insight-value">{staffChild(blocks.length)}</div>
-            <div className="insight-note">Project blocks</div>
-          </article>
-          <article className="insight-card">
-            <div className="insight-label">Plots</div>
-            <div className="insight-value">{staffChild(plots.length)}</div>
-            <div className="insight-note">Inventory records</div>
-          </article>
-          <article className="insight-card">
-            <div className="insight-label">Available</div>
-            <div className="insight-value">
-              {staffChild(
-                plots.filter(
-                  (record) =>
-                    normalizePlotStatus(plotData(record).status) ===
-                    "Available",
-                ).length,
-              )}
-            </div>
-            <div className="insight-note">Open plots</div>
-          </article>
+          {[
+            ["Projects", projects, "Configured projects"],
+            ["Blocks", blocks, "Project blocks"],
+            ["Plots", plots, "Inventory records"],
+            ["Available", plots.filter((record) => normalizePlotStatus(plotData(record).status) === "Available"), "Open plots"],
+          ].map(([label, records, note]) => (
+            <NumberCard key={label} variant="insight" label={label} value={records.length} note={note} items={records} />
+          ))}
         </div>
         <p className="hint m-0! mt-[16px]!">
           {"Inventory selling value: "}
@@ -958,7 +941,12 @@ function PlotDetailsFields({
         }),
       )}
       {staffChild(plotSelect("Type", "type", typeOptions, data.type))}
-      {plotField("Plot facing", "facing", data.facing, { placeholder: "e.g. East, corner plot", attrs: ' maxlength="60"' })}
+      {plotField("Plot facing", "facing", data.facing, { placeholder: "e.g. East, park facing", attrs: ' maxlength="60"' })}
+      {staffChild(
+        plotSelect("Corner plot", "corner", staffList(["No", "Yes"].map((value) => (
+          <option {...staffAttributes((isCornerPlot(data) ? "Yes" : "No") === value ? "selected" : "")}>{value}</option>
+        ))), "", { attrs: " data-plot-finance-input" }),
+      )}
       {staffChild(
         plotField("Rate (per sq ft)", "rate", data.rate, {
           type: "number",
@@ -1452,9 +1440,16 @@ function PlotTable({ kind, records }) {
           <td>
             <strong>{asText(data.number || record.title)}</strong>
           </td>
-          <td>{staffChild(area ? `${esc(area)} sq ft` : "—")}</td>
+          <td>
+            {staffChild(area ? `${esc(area)} sq ft` : "—")}
+            {plotSides(data) && <small className="cell-sub">{plotSides(data)}</small>}
+            {isCornerPlot(data) && <small className="cell-sub">Corner plot</small>}
+          </td>
           <td>{staffChild(plotMoney(data.rate))}</td>
-          <td>{staffChild(displayMoney(financial.saleValue))}</td>
+          <td>
+            {staffChild(displayMoney(financial.saleValue))}
+            {financial.plcAmount > 0 && <small className="cell-sub">{`incl. PLC ${financial.plcPercent}% ${displayMoney(financial.plcAmount)}`}</small>}
+          </td>
           <td>{staffChild(plotStatusBadge(data.status))}</td>
           <td className="table-actions">
             <button
@@ -1499,10 +1494,10 @@ function PlotTable({ kind, records }) {
     );
   return (
     <div className="plot-table-wrap">
-      <table className="plot-table">
+      <PagedTable className="plot-table">
         <thead>{staffChild(heads)}</thead>
         <tbody>{staffChild(rows)}</tbody>
-      </table>
+      </PagedTable>
     </div>
   );
 }

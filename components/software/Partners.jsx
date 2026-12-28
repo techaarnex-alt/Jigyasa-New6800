@@ -1,3 +1,5 @@
+import { PagedTable } from "./Paged.jsx";
+import { showDate } from "./cellValue.jsx";
 import { state } from "./state.js";
 import {
   plotRecords,
@@ -338,7 +340,7 @@ function PartnerDirectory() {
   );
   const table = records.length ? (
     <div className="plot-table-wrap">
-      <table className="plot-table">
+      <PagedTable className="plot-table">
         <thead>
           <tr>
             <th>S. No.</th>
@@ -351,7 +353,7 @@ function PartnerDirectory() {
           </tr>
         </thead>
         <tbody>{staffChild(rows)}</tbody>
-      </table>
+      </PagedTable>
     </div>
   ) : (
     emptyPartnerList(
@@ -408,14 +410,14 @@ function PartnerLedger({ kind }) {
             `${entry.status} · Plot ${entry.data.number} · ${entry.data.project}/${entry.data.block} · Sale ${displayMoney(entry.financial.saleValue)}`,
           )}
         </td>
-        <td>{asText(entry.data.bookingDate || shortDate(entry.date))}</td>
+        <td>{asText(showDate(entry.data.bookingDate) || shortDate(entry.date))}</td>
       </tr>
     )),
   );
   const label = kind === "wallet" ? "Wallet ledger" : "Tentative ledger";
   const table = entries.length ? (
     <div className="plot-table-wrap">
-      <table className="plot-table">
+      <PagedTable className="plot-table">
         <thead>
           <tr>
             <th>S. No.</th>
@@ -427,7 +429,7 @@ function PartnerLedger({ kind }) {
           </tr>
         </thead>
         <tbody>{staffChild(rows)}</tbody>
-      </table>
+      </PagedTable>
     </div>
   ) : (
     emptyPartnerList(
@@ -491,7 +493,7 @@ function BusinessIncome() {
   );
   const table = rows ? (
     <div className="plot-table-wrap">
-      <table className="plot-table">
+      <PagedTable className="plot-table">
         <thead>
           <tr>
             <th>S. No.</th>
@@ -506,7 +508,7 @@ function BusinessIncome() {
           </tr>
         </thead>
         <tbody>{staffChild(rows)}</tbody>
-      </table>
+      </PagedTable>
     </div>
   ) : (
     emptyPartnerList(
@@ -737,21 +739,11 @@ function PartnerForm() {
       </span>
     </label>
   ) : (
-    <>
-      {staffChild(
-        partnerFormField("Partner login ID", "loginId", "", {
-          required: true,
-          placeholder: "e.g. rakesh.partner",
-        }),
-      )}
-      {staffChild(
-        partnerFormField("Temporary password", "initialPassword", "", {
-          type: "password",
-          required: true,
-          placeholder: "8+ characters: upper, lower, number",
-        }),
-      )}
-    </>
+    <p className="field-help">
+      Login ID is generated from the first and last name initials and the
+      last 4 mobile digits (for example, SY5604). The initial password is
+      the full 10-digit mobile number.
+    </p>
   );
   return (
     <section className="plot-form-layout">
@@ -766,7 +758,7 @@ function PartnerForm() {
             <h2>{staffChild(selected ? "Edit partner" : "Add partner")}</h2>
             <p>
               Enter the partner details, reference, contact, address, commission
-              percentage, and login credentials.
+              percentage. Login credentials are generated automatically.
             </p>
           </div>
         </div>
@@ -939,7 +931,8 @@ function PartnerForm() {
         <h3>Partner details</h3>
         <p>
           Every new partner receives their own Partner login. Give them the
-          temporary password privately; they can change it after signing in.
+          generated login ID privately. Their initial password is their mobile
+          number; they can change it after signing in.
         </p>
         <ul>
           <li>
@@ -1087,8 +1080,6 @@ async function savePartner() {
         method: "POST",
         body: JSON.stringify({
           record: recordPayload,
-          username: data.loginId,
-          password: raw.initialPassword,
         }),
       });
   const index = state.records.findIndex(

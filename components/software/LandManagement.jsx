@@ -1,3 +1,5 @@
+import { PagedTable } from "./Paged.jsx";
+import { showDate } from "./cellValue.jsx";
 import { state } from "./state.js";
 import { asText, staffChild, staffList, staffText } from "./viewProps.jsx";
 import { esc, showNotice } from "./session.js";
@@ -300,7 +302,7 @@ function KisanTable({ entity }) {
           <td>{asText(data.landArea || "—")}</td>
           <td>{asText(data.khasra || "—")}</td>
           <td>{staffChild(formatMoney(moneyValue(data.dealingAmount)))}</td>
-          <td>{asText(data.dealingDate || "—")}</td>
+          <td>{asText(showDate(data.dealingDate) || "—")}</td>
           <td>
             <button
               className="btn btn-soft btn-small"
@@ -388,7 +390,7 @@ function KisanTable({ entity }) {
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 {staffChild(
@@ -409,7 +411,7 @@ function KisanTable({ entity }) {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -492,7 +494,7 @@ function KisanLedger() {
           <td>{asText(data.description || "—")}</td>
           <td>{asText(data.direction)}</td>
           <td>{asText(data.mode)}</td>
-          <td>{asText(data.date)}</td>
+          <td>{asText(showDate(data.date))}</td>
           <td>
             <button type="button" className="btn btn-outline btn-small" data-action="edit-ledger-amount"
               data-form="kisanLedgerForm" data-id={asText(record.id)}>Edit amount</button>
@@ -577,7 +579,7 @@ function KisanLedger() {
       </form>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -601,7 +603,7 @@ function KisanLedger() {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -653,4 +655,4 @@ function KisanManagement() {
   );
 }
 
-export { KisanManagement, kisanPrefix, downloadKisanPdf };
+export { KisanManagement, kisanData, kisanPrefix, downloadKisanPdf };

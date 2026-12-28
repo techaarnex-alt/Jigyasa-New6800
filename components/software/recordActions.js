@@ -1,3 +1,5 @@
+import { formPrice, withPlc } from "./BookingPrice.jsx";
+import { priceFields } from "../../features/erp-core/booking-price.js";
 import { modules, state, buyerDetailsPrefix } from "./state.js";
 import { api, showNotice } from "./session.js";
 import { renderApp } from "./screens.jsx";
@@ -17,7 +19,7 @@ import { investorPrefix } from "./Investors.jsx";
 import { isAdmin } from "./navigation.js";
 import { plotRecords, plotData } from "./Plots.jsx";
 import { buildBatchPlots } from "./PlotManagement.jsx";
-import { registrationPrefix } from "./Registration.jsx";
+import { registrationData, registrationPrefix } from "./Registration.jsx";
 import { bookingPayments, printReceipt } from "./receipt.js";
 import { renderLogin } from "./SessionScreens.jsx";
 
@@ -684,6 +686,10 @@ async function saveRegistrationBooking(pdfWindow = null) {
     ...form.querySelectorAll('input[name="discountCharges"]:checked'),
   ].map((input) => input.value);
   const existing = state.records.find((record) => record.id === raw.id);
+  delete booking.plcPercent;
+  delete booking.developmentCharges;
+  if (formPrice(raw, existing ? withPlc(registrationData(existing)) : {}, Boolean(existing)))
+    Object.assign(booking, priceFields(raw));
   const linkedPlot = plotRecords().find((record) => {
     const plot = plotData(record);
     return (
@@ -702,7 +708,7 @@ async function saveRegistrationBooking(pdfWindow = null) {
     .filter(Boolean)
     .join(" · ");
   const amount = raw.basicPrice
-    ? `₹${raw.basicPrice}${raw.bookingAmount ? ` · booking ₹${raw.bookingAmount}` : ""}`
+    ? `₹${booking.totalPrice || raw.basicPrice}${raw.bookingAmount ? ` · booking ₹${raw.bookingAmount}` : ""}`
     : raw.bookingAmount
       ? `Booking ₹${raw.bookingAmount}`
       : "";
@@ -796,45 +802,42 @@ async function deleteRecord(id) {
   showNotice("Record deleted.");
 }
 
-function downloadCsv() {
-  const header = [
-    "Module",
-    "Title",
-    "Contact",
-    "Reference",
-    "Amount",
-    "Status",
-    "Kept",
-    "Notes",
-    "Updated",
-  ];
-  const cells = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-  const rows = state.records.map((record) =>
-    [
-      modules.find((module) => module.id === record.module)?.label ||
-        record.module,
-      record.title,
-      record.contact,
-      record.reference,
-      record.amount,
-      record.status,
-      record.kept ? "Yes" : "No",
-      record.notes,
-      record.updatedAt,
-    ]
-      .map(cells)
-      .join(","),
-  );
-  const file = new Blob([[header.map(cells).join(","), ...rows].join("\n")], {
-    type: "text/csv;charset=utf-8",
+// Downloads the table of the panel that the button is in, exactly as it is filtered on screen.
+function downloadTable(button) {
+  const panel = button.closest(".panel");
+  const table = panel?.querySelector("table");
+  const text = (cell) => cell.innerText.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  const heads = [...(table?.tHead?.rows[0]?.cells || [])].map((cell) => cell.textContent.trim());
+  const kept = heads.map((head, index) => (/^(edit|actions?)$/i.test(head) ? -1 : index)).filter((index) => index >= 0);
+  const rows = [...(table?.tBodies[0]?.rows || [])].filter((row) => !row.querySelector("td.empty"));
+  if (!rows.length) {
+    showNotice("There are no entries to download.", "error");
+    return;
+  }
+  // Rows on the other pages are hidden; show them while the text is read.
+  table.setAttribute("data-all-pages", "");
+  const value = (raw) => {
+    const amount = /^(-?)₹(-?)([\d,]+(?:\.\d+)?)$/.exec(raw);
+    if (amount) return (amount[1] || amount[2] ? "-" : "") + amount[3].replaceAll(",", "");
+    // Stops a spreadsheet from running a typed name as a formula.
+    return `"${(/^[=+\-@]/.test(raw) ? "'" + raw : raw).replaceAll('"', '""')}"`;
+  };
+  const lines = rows.map((row) => {
+    // A total row may join several columns, so keep its amounts under the right headings.
+    const cells = [...row.cells].flatMap((cell) => [text(cell), ...Array(cell.colSpan - 1).fill("")]);
+    return kept.map((index) => value(cells[index] || "")).join(",");
   });
-  const url = URL.createObjectURL(file);
+  const title = text(panel.querySelector("h2") || button);
+  table.removeAttribute("data-all-pages");
+  const url = URL.createObjectURL(
+    new Blob(["\ufeff" + [kept.map((index) => value(heads[index])).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" }),
+  );
   const link = document.createElement("a");
   link.href = url;
-  link.download = "jigyasa-infratech-records.csv";
+  link.download = `${title.replace(/[^\w]+/g, "-").toLowerCase()}-${new Date().toLocaleDateString("en-CA")}.csv`;
   link.click();
-  URL.revokeObjectURL(url);
-  showNotice("CSV download created.");
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showNotice(`${title} downloaded.`);
 }
 
 async function logout() {
@@ -843,6 +846,7 @@ async function logout() {
   } catch (_) {}
   state.token = "";
   state.user = null;
+  state.viewAs = null;
   state.records = [];
   localStorage.removeItem("jigyasa-session");
   renderLogin("You have been logged out.");
@@ -870,7 +874,7 @@ export {
   downloadLekhPatr,
   markAttendanceFromLocation,
   toggleKeep,
-  downloadCsv,
+  downloadTable,
   logout,
   updatePartnerTransaction,
 };

@@ -1,18 +1,21 @@
 import { state } from "./state.js";
 import { loadDashboard } from "./screens.jsx";
 import { renderLogin } from "./SessionScreens.jsx";
+import { erpFetch, initializeStorage } from "../../features/local-storage/transport.js";
 
 async function boot() {
-  if (state.token) return loadDashboard({ restoreSession: true });
   try {
-    const response = await fetch("/api/setup-status", { cache: "no-store" });
+    await initializeStorage();
+    if (state.token) return loadDashboard({ restoreSession: true });
+    const response = await erpFetch("/api/setup-status", { cache: "no-store" });
     const data = await response.json().catch(() => ({}));
     if (!response.ok)
       throw new Error(data.error || "Could not check setup status.");
     state.setupRequired = Boolean(data.setupRequired);
     renderLogin();
   } catch (error) {
-    renderLogin(`The local server is unavailable. ${error.message}`);
+    state.setupRequired = false;
+    renderLogin(error.message);
   }
 }
 

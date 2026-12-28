@@ -1,3 +1,5 @@
+import { PagedTable } from "./Paged.jsx";
+import { showDate } from "./cellValue.jsx";
 import { state } from "./state.js";
 import { asText, staffChild, staffList, staffText } from "./viewProps.jsx";
 
@@ -212,12 +214,12 @@ function InvestorTable() {
             </td>
             <td>{staffChild(formatMoney(moneyValue(data.paymentAmount)))}</td>
             <td>
-              {asText(data.paymentDate || "—")} {asText(data.paymentTime || "")}
+              {asText(showDate(data.paymentDate) || "—")} {asText(data.paymentTime || "")}
             </td>
             <td>{asText(data.utrNumber || "—")}</td>
             <td>{asText(data.accountType || "—")}</td>
             <td>{asText(data.interestCycle || "—")}</td>
-            <td>{asText(data.nextInterestDate || "—")}</td>
+            <td>{asText(showDate(data.nextInterestDate) || "—")}</td>
             <td>
               <button
                 className="btn btn-soft btn-small"
@@ -256,7 +258,7 @@ function InvestorTable() {
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -282,7 +284,7 @@ function InvestorTable() {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>

@@ -2285,6 +2285,27 @@ h3 {
   @apply mt-[6px];
   color: var(--danger);
 }
+.sidebar [aria-current="page"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sidebar .nav-label {
+  flex: 1;
+  min-width: 0;
+}
+.nav-current-label {
+  flex: none;
+  margin-left: auto;
+  padding: 3px 6px;
+  border: 1px solid #d7b35b;
+  border-radius: 5px;
+  background: #fff9e5;
+  color: #315332;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.4;
+}
 .sidebar .module-btn.logout:hover {
   background: #fff4f4;
 }
@@ -3304,11 +3325,12 @@ textarea:focus {
 
 /* Staff print: e-receipt */
 @scope (html[data-print-document="e-receipt"]) {
-  @page { size: A4; margin: 12mm; }
+  /* The page margin is inside .e-receipt, so the browser adds no date, address or page number. */
+  @page { size: A4 portrait; margin: 0; }
   * { box-sizing: border-box; }
-  body { margin: 0; color: #111; background: #fff; font: 12px/1.6 Calibri, Carlito, Arial, sans-serif; }
-  .e-receipt { max-width: 186mm; margin: 0 auto; padding: 4mm 0; }
-  hr { margin: 14px 0; border: 0; border-top: 1.5px solid #111; }
+  body { margin: 0; color: #111; background: #fff; font: 12px/1.45 Calibri, Carlito, Arial, sans-serif; }
+  .e-receipt { width: 210mm; margin: 0 auto; padding: 10mm 12mm; break-inside: avoid; }
+  hr { margin: 10px 0; border: 0; border-top: 1.5px solid #111; }
   header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
   .logo { display: flex; align-items: center; gap: 8px; }
   .logo > span { position: relative; width: 34px; height: 78px; overflow: hidden; }
@@ -3319,17 +3341,17 @@ textarea:focus {
   .legal { text-decoration: underline; font-size: 13px; }
   h1 { width: max-content; margin: 10px auto 0; padding: 5px 22px; border: 1.5px solid #111; border-radius: 4px; font-size: 14px; letter-spacing: 0.5px; }
   h2 { margin: 0 0 6px; font-size: 14px; text-decoration: underline; }
-  h3 { margin: 14px 0 2px; font-size: 14px; }
+  h3 { margin: 10px 0 2px; font-size: 14px; }
   .customer strong { font-size: 14px; }
   .columns { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; }
   dl { display: grid; grid-template-columns: 122px 1fr; gap: 3px 8px; align-content: start; margin: 0; }
   dt { font-weight: 700; }
   dd { margin: 0; overflow-wrap: anywhere; }
   .paid { display: grid; grid-template-columns: 122px 1fr; gap: 8px; margin: 0 0 3px; }
-  .welcome { margin: 0 0 12px; font-weight: 700; }
+  .welcome { margin: 0 0 8px; font-weight: 700; }
   ol { margin: 0; padding-left: 18px; line-height: 1.45; }
-  .sign { width: max-content; margin: 18px 0 0 auto; text-align: center; font-weight: 700; break-inside: avoid; }
-  .sign span { display: block; height: 52px; }
+  .sign { width: max-content; margin: 14px 0 0 auto; text-align: center; font-weight: 700; break-inside: avoid; }
+  .sign span { display: block; height: 46px; }
   footer { text-align: center; }
 }
 /* End staff print */
@@ -3394,157 +3416,38 @@ textarea:focus {
 
 /* Staff print: allotment */
 @scope (html[data-print-document="allotment"]) {
-  @page {
-    size: A4;
-    margin: 13mm;
-  }
-  * {
-    box-sizing: border-box;
-  }
-  body {
-    margin: 0;
-    color: #1e261f;
-    font-family: Arial, sans-serif;
-    font-size: 11.2pt;
-    line-height: 1.34;
-  }
-  .letter {
-    max-width: 190mm;
-    margin: auto;
-  }
-  .company {
-    font-size: 10pt;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-  }
-  .heading {
-    text-align: center;
-    font-size: 17pt;
-    font-weight: 800;
-    text-decoration-line: underline;
-    margin: 8mm 0 6mm;
-  }
-  .project {
-    display: grid;
-    grid-template-columns: 35mm 1fr;
-    gap: 3px;
-    margin-bottom: 8mm;
-    font-weight: 700;
-  }
-  .customer {
-    display: grid;
-    grid-template-columns: 35mm 1fr 47mm;
-    gap: 3px;
-    margin: 7mm 0 5mm;
-  }
-  .customer .customer-id {
-    grid-column: 3;
-    grid-row: 1;
-    font-weight: 700;
-  }
-  .subject {
-    font-weight: 700;
-    margin: 7mm 0 10mm;
-  }
-  .salutation {
-    font-weight: 700;
-    margin: 0 0 5mm;
-  }
-  .intro {
-    margin: 0 0 7mm;
-    text-align: justify;
-  }
-  .allotment-grid {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 3mm 0 8mm;
-  }
-  .allotment-grid td {
-    padding: 2px 4px;
-    vertical-align: top;
-  }
-  .allotment-grid .label {
-    width: 24%;
-    font-weight: 700;
-  }
-  .allotment-grid .value {
-    width: 26%;
-    font-weight: 700;
-  }
-  .note {
-    font-weight: 700;
-    margin: 6mm 0;
-  }
-  .plc-title {
-    font-weight: 700;
-    margin: 11mm 0 4mm;
-  }
-  .plc-list {
-    margin: 0 0 5mm;
-    padding-left: 22px;
-  }
-  .plc-list li {
-    margin: 1px 0;
-  }
-  .terms-intro {
-    text-align: justify;
-    margin: 7mm 0 8mm;
-  }
-  .page-two {
-    break-before: page;
-    padding-top: 0;
-  }
-  .terms-heading {
-    font-size: 14pt;
-    font-weight: 800;
-    text-decoration-line: underline;
-    margin: 0 0 4mm;
-  }
-  .terms {
-    margin: 0;
-    padding-left: 22px;
-    text-align: justify;
-  }
-  .terms li {
-    margin: 2px 0;
-  }
-  .jurisdiction {
-    text-align: center;
-    font-weight: 800;
-    text-decoration-line: underline;
-    margin: 13mm 0 4mm;
-  }
-  .jurisdiction-copy {
-    text-align: center;
-    font-weight: 700;
-  }
-  .signature {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    margin-top: 25mm;
-    font-weight: 700;
-  }
-  .signature .authority {
-    text-align: center;
-    min-width: 62mm;
-  }
-  .footer-note {
-    font-size: 8pt;
-    color: #555;
-    margin-top: 7mm;
-  }
-  @media print {
-    body {
-      font-size: 10.5pt;
-    }
-    .letter {
-      max-width: none;
-    }
-    .footer-note {
-      display: none;
-    }
-  }
+  /* The page margin is inside .letter, so the browser adds no date, address or page number. */
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #1e261f; background: #fff; font: 9.4pt/1.26 Arial, sans-serif; }
+  .letter { width: 210mm; margin: 0 auto; padding: 9mm 13mm 8mm; break-inside: avoid; }
+  .company { font-size: 9.5pt; font-weight: 700; letter-spacing: 0.05em; }
+  .heading { margin: 1.5mm 0 2.5mm; text-align: center; font-size: 14pt; font-weight: 800; text-decoration-line: underline; }
+  .project { display: grid; grid-template-columns: 30mm 1fr; gap: 1px 3px; margin-bottom: 2.5mm; font-weight: 700; }
+  .customer { display: grid; grid-template-columns: 30mm 1fr 47mm; gap: 1px 3px; margin: 1.5mm 0 2.5mm; }
+  .customer .customer-id { grid-column: 3; grid-row: 1; font-weight: 700; }
+  .subject { margin: 0 0 2mm; font-weight: 700; }
+  .salutation { margin: 0 0 1mm; font-weight: 700; }
+  .intro { margin: 0 0 1.5mm; text-align: justify; }
+  .allotment-grid { width: 100%; margin: 0 0 1.5mm; border-collapse: collapse; }
+  .allotment-grid td { padding: 1px 4px; vertical-align: top; }
+  .allotment-grid .label { width: 22%; font-weight: 700; }
+  .allotment-grid .value { width: 28%; font-weight: 700; }
+  .letter > p { margin: 0 0 1.5mm; }
+  .note, .plc-title { font-weight: 700; }
+  .letter > .plc-title { margin-bottom: 0.5mm; }
+  .plc-list { columns: 2; margin: 0 0 1.5mm; padding-left: 18px; }
+  .plc-list li { margin: 0; break-inside: avoid; }
+  .terms-intro { text-align: justify; }
+  .terms-heading { margin: 2mm 0 1mm; font-size: 11pt; font-weight: 800; text-decoration-line: underline; }
+  .terms { margin: 0; padding-left: 20px; text-align: justify; }
+  .terms li { margin: 0.4mm 0; }
+  .jurisdiction { margin: 2mm 0 0.5mm; text-align: center; font-size: 10pt; font-weight: 800; text-decoration-line: underline; }
+  .jurisdiction-copy { margin: 0; text-align: center; font-weight: 700; }
+  .signature { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 14mm; font-weight: 700; break-inside: avoid; }
+  .signature .authority { min-width: 62mm; text-align: center; }
+  .footer-note { width: 184mm; margin: 0 auto 8mm; color: #555; font-size: 8pt; }
+  @media print { .footer-note { display: none; } }
 }
 /* End staff print */
 
@@ -3677,7 +3580,6 @@ textarea:focus {
 .admin-edit { display: grid; gap: 12px; margin-top: 12px; }
 
 .linked-panel { margin-top: 20px; }
-.linked-show-all { margin-top: 16px; }
 /* ===== Visual theme: light green and gold (screen only, so printouts stay plain) ===== */
 @media screen {
   .app-shell { background: radial-gradient(1100px 480px at 100% 0%, #fff6dd 0%, transparent 60%), radial-gradient(900px 520px at 20% 0%, #e6f3ea 0%, transparent 62%), var(--canvas); }
@@ -3840,3 +3742,198 @@ textarea:focus {
 .ledger-cancel { color: #a5241f; border-color: #e5b4b1; }
 .ledger-badge.refund-pending, .ledger-badge.to-collect { background: #fff0c7; color: #7a5200; }
 .ledger-badge.settled { background: #d9f2df; color: #14532d; }
+/* Local ERP storage information and explicit backup/restore actions. */
+.local-storage-banner{background:#f3f7f3;border:1px solid #d9e5da;border-radius:12px;padding:13px 17px;margin-bottom:24px;color:#365741;font-size:12px}.local-storage-banner>div{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}.local-storage-banner strong{color:#15462d}.local-storage-banner span{color:#687c6b}.local-storage-banner summary{cursor:pointer;font-weight:600;margin-top:10px;color:#315e3d}.local-storage-actions{padding:10px 0 0;line-height:1.6}.local-storage-actions .btn{margin:0 10px 8px 0}.local-backup-input{display:inline-flex;flex-direction:column;gap:6px;font-size:11px;margin:10px 0}.local-backup-input input{background:white;max-width:100%}.local-storage-actions p{font-size:12px}
+/* Shown while an administrator has a partner's account open. */
+.partner-view-bar{position:sticky;top:84px;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin-bottom:20px;padding:12px 16px;border:1px solid #e0bd5c;border-radius:12px;background:#fff6dc;color:#4d3f16;font-size:13px}.partner-view-bar .btn{width:auto;white-space:nowrap}
+
+/* ===== Consistent tables, cards and controls in every section (screen only) ===== */
+@media screen {
+  /* Tables: short values stay on one line, long text wraps, wide tables scroll inside their panel. */
+  .app-shell .panel-body > .plot-table-wrap:first-child { margin-top: 0; }
+  .app-shell .plot-table-wrap { border-radius: 12px; }
+  .app-shell .plot-table :is(th, td) { padding: 12px 10px; overflow-wrap: normal; vertical-align: middle; }
+  .app-shell .plot-table :is(th, td):first-child { padding-left: 16px; }
+  .app-shell .plot-table :is(th, td):last-child { padding-right: 16px; }
+  .app-shell .project-status-table .plot-table :is(th, td) { overflow-wrap: anywhere; white-space: normal; }
+  .app-shell .plot-table td .btn { white-space: nowrap; }
+  .app-shell .plot-table :is(.status, .ledger-badge) { white-space: nowrap; }
+  .cell-id { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cell-person { display: grid; gap: 2px; }
+  .cell-person strong { color: var(--heading); font-weight: 600; }
+  .cell-person small, .cell-sub { display: block; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .cell-changes { display: grid; gap: 4px; min-width: 240px; margin: 0; font-size: 12.5px; }
+  .cell-changes > div { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 10px; }
+  .cell-changes dt { color: var(--muted); }
+  .cell-changes dd { margin: 0; overflow-wrap: anywhere; }
+
+  /* Row buttons: equal widths in neat columns. */
+  .app-shell .cell-actions { width: 1%; }
+  .app-shell .cell-actions > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; justify-content: start; gap: 6px; width: max-content; }
+  .app-shell .cell-actions > div:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); }
+  .app-shell .cell-actions > div:has(> :nth-child(5)) { grid-template-columns: repeat(3, 1fr); }
+  .app-shell .cell-actions .btn { width: 100%; margin: 0; justify-content: center; }
+
+  /* Amount cards: the figure shrinks to fit its card and is never cut. */
+  .app-shell :is(.metric, .insight-card, .pb-stat) { min-width: 0; container-type: inline-size; }
+  .app-shell .main > :not(.dashboard-view) .metric-number,
+  .app-shell .account-cards .metric-number { font-size: clamp(15px, 11.4cqi, 28px); line-height: 1.2; white-space: nowrap; }
+  .app-shell .insight-value { font-size: clamp(15px, 11.4cqi, 24px); line-height: 1.2; }
+  .app-shell .pb-stat { display: flex; flex-direction: column; }
+  .app-shell .pb-stat strong { font-size: clamp(15px, 11.4cqi, 26px); white-space: nowrap; overflow-wrap: normal; }
+  .app-shell .pb-stat small { margin-top: auto; font-size: 11px; }
+
+  .app-shell .btn-small { white-space: nowrap; flex: none; }
+
+  /* Record forms: the status box keeps its normal height beside the notes box. */
+  .workspace .form-body .field { align-content: start; }
+
+  /* Admin panel: password and button side by side. */
+  .app-shell .page-head > form.action-row { flex: 0 1 auto; flex-wrap: nowrap; }
+  .app-shell .page-head > form.action-row .btn { flex: none; white-space: nowrap; }
+
+  /* Partner portal */
+  .app-shell .pb-portal .panel-body > p:first-child { margin-top: 0; }
+  .app-shell .pb-portal select:not(.pb-period select) { max-width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: #fff; color: var(--ink); font-size: 14px; }
+  .app-shell .pb-table-wrap { border: 1px solid var(--line); border-radius: 12px; }
+  .app-shell .pb-table th { background: #dff0e5; color: #093b24; font-size: 11px; letter-spacing: 0.04em; padding: 12px 14px; }
+  .app-shell .pb-table td { vertical-align: middle; padding: 12px 14px; overflow-wrap: normal; }
+  .app-shell .pb-table tr:last-child td { border-bottom: 0; }
+  .app-shell .pb-table small { font-size: 11.5px; margin-top: 3px; }
+  .app-shell .pb-table .action-row { flex-wrap: nowrap; width: auto; }
+  .app-shell .pb-badge { font-size: 11px; border-radius: 999px; padding: 4px 10px; }
+  .app-shell .pb-pagination { font-size: 13px; }
+  .pb-chooser { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0 20px; }
+  .pb-chooser .plot-field { flex: 0 1 340px; }
+  .pb-chooser select { width: 100%; }
+  .pb-chooser .btn { min-height: 40px; }
+}
+@media screen and (min-width: 801px) and (max-width: 1400px) {
+  .app-shell .plot-table :is(th, td) { padding-left: 8px; padding-right: 8px; }
+  .app-shell .plot-table :is(th, td):first-child { padding-left: 14px; }
+  .app-shell .plot-table :is(th, td):last-child { padding-right: 14px; }
+}
+@media screen and (min-width: 801px) {
+  /* Buttons stay in view while a wide table scrolls sideways. */
+  .app-shell .plot-table :is(td, th).cell-actions { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 0 var(--line); }
+  .app-shell .plot-table tbody tr:nth-child(odd):not(:hover) td.cell-actions { background: #fff; }
+}
+@media screen and (max-width: 800px) {
+  .app-shell .plot-table { width: max-content; min-width: 100%; }
+  .app-shell .plot-table td { max-width: 260px; }
+  .app-shell .plot-table td.cell-actions { max-width: none; }
+  .app-shell .cell-actions > div:has(> :nth-child(4)) { grid-template-columns: repeat(2, 1fr); }
+  .app-shell .dashboard-operations-actions { flex-wrap: wrap; }
+  .app-shell .dashboard-operations-actions .btn { white-space: nowrap; }
+}
+@media screen and (max-width: 700px) {
+  /* On a phone each row becomes a card with its own labels, so nothing is hidden off screen. */
+  .app-shell :is(.plot-table-wrap, .pb-table-wrap):has(> .stack-table) { border: 0; background: none; box-shadow: none; overflow: visible; }
+  .app-shell .stack-table, .app-shell .stack-table tbody { display: block; width: 100%; min-width: 0; }
+  .app-shell .stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .app-shell .stack-table tbody tr { display: block; margin-bottom: 12px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+  .app-shell .stack-table tbody tr td { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: center; max-width: none; padding: 9px 0; border-bottom: 1px solid var(--line); background: none; overflow-wrap: anywhere; }
+  .app-shell .stack-table tbody tr td:is(:first-child, :last-child) { padding-left: 0; padding-right: 0; }
+  .app-shell .stack-table tbody tr:is(:nth-child(even), :hover) td { background: none; }
+  .app-shell .stack-table tbody tr td:last-child { border-bottom: 0; }
+  .app-shell .stack-table td:not(.empty, .cell-actions) { row-gap: 2px; }
+  .app-shell .stack-table td:not(.empty, .cell-actions) > * { grid-column: 2; }
+  .app-shell .stack-table td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 600; }
+  .app-shell .stack-table td:is(.empty, .cell-actions) { display: block; }
+  .app-shell .stack-table td.empty::before, .app-shell .stack-table td.cell-actions::before { content: none; }
+  .app-shell .stack-table .cell-actions > div { width: 100%; justify-content: stretch; }
+  .app-shell .stack-table .cell-changes { min-width: 0; }
+  .app-shell .stack-table .cell-changes > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .app-shell .stack-table td > :is(.status, .pb-badge, .ledger-badge, .btn) { justify-self: start; }
+}
+@media screen and (max-width: 540px) {
+  .app-shell .page-head > form.action-row { flex-wrap: wrap; }
+}
+
+/* Plot Management: the same plot cards the partner portal shows. */
+.plot-inventory { margin-top: 20px; }
+.plot-inventory .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.plot-inventory-filters { display: flex; flex-wrap: wrap; gap: 10px; }
+.plot-inventory-filters select { max-width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-size: 14px; }
+.plot-inventory .pb-legend { margin-bottom: 8px; font-size: 12px; }
+.plot-inventory-project { padding-top: 18px; }
+.plot-inventory-project + .plot-inventory-project { margin-top: 24px; border-top: 1px solid var(--line); }
+.plot-inventory-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plot-inventory-head h3 { margin: 0; color: var(--heading); font-size: 17px; }
+.plot-inventory-block { margin-top: 16px; }
+.plot-inventory-block .plot-inventory-head { margin-bottom: 12px; color: var(--heading); font-size: 14px; }
+.pb-plot small { overflow-wrap: anywhere; }
+.pb-plot:hover { box-shadow: var(--shadow-md); }
+
+/* Booking price in Registration, and plot size / PLC on plot cards. */
+.booking-price { display: grid; gap: 12px; }
+.booking-price-plot { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--heading); font-size: 13px; }
+.booking-price-total { display: grid; gap: 0; margin: 0; padding: 6px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-size: 13.5px; }
+.booking-price-total > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.booking-price-total > div:last-child { border-bottom: 0; }
+.booking-price-total dt { color: var(--muted); }
+.booking-price-total dd { margin: 0; color: var(--heading); font-weight: 600; text-align: right; }
+.booking-price-total .total :is(dt, dd) { color: var(--heading); font-size: 15px; font-weight: 800; }
+.pb-plot > span b { display: block; margin-bottom: 3px; color: #1f3d2c; font-size: 13px; }
+.pb-plot > .pb-corner { padding: 4px 8px; border-radius: 6px; background: #fff0c4; color: #7a5200; font-weight: 700; }
+.pb-plot { align-content: start; }
+.pb-plot .pb-badge { align-self: end; }
+.booking-price-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+.booking-price .amount-edit-control { grid-column: 1 / -1; }
+
+/* Account > Project Income Report, and expense totals by category. */
+.app-shell .plot-table tr.income-total td { background: #fff3c3; }
+.income-note { margin: 16px 0 0; padding: 12px 16px; border: 1px solid #e0bd5c; border-radius: 12px; background: #fff6dc; color: #4d3f16; font-size: 13px; }
+.expense-categories { margin-bottom: 20px; }
+
+/* Figures that open the list of entries behind them. */
+.number-card > * { display: block; }
+button.number-card { width: 100%; cursor: pointer; }
+:where(button.number-card) { color: inherit; }
+button.expense-total { border-width: 0; border-radius: 0; }
+button.expense-total + button.expense-total { border-left: 1px solid var(--line); }
+.app-shell button.expense-total:hover { background: #fff9e8; }
+button.number-card:not(.metric) { text-align: left; }
+.app-shell button.number-card:hover { border-color: #e8ae2c; }
+.app-shell button.number-card:focus-visible, .number-row:focus-visible { outline: 3px solid rgba(232,174,44,0.6); outline-offset: 2px; }
+.number-list { width: min(94vw, 780px); max-width: none; max-height: 86vh; margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: #fff; color: #123524; box-shadow: 0 30px 70px -20px rgba(9,59,36,0.5); }
+.number-list::backdrop { background: rgba(9,40,25,0.45); }
+.number-list-body { padding: 0 22px 22px; }
+.number-list-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 20px 0 14px; background: #fff; border-bottom: 1px solid var(--line); }
+.number-list-head h2 { margin: 0; font-size: 20px; }
+.number-list-head p { margin: 3px 0 0; color: #526a5b; font-size: 14px; }
+.number-list .btn { width: auto; flex: none; }
+.number-list-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.number-list-tools :is(input, select) { flex: 1 1 220px; min-width: 0; min-height: 42px; padding: 8px 12px; border: 1px solid #c9d8ce; border-radius: 10px; background: #fff; color: inherit; font: inherit; font-size: 15px; }
+.number-list ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.number-row { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: inherit; font: inherit; text-align: left; }
+button.number-row { cursor: pointer; }
+button.number-row:hover { background: #fff9e8; border-color: #e8ae2c; }
+.number-row-main { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.number-row-main strong { font-size: 15px; }
+.number-row-main span { color: #526a5b; font-size: 13px; }
+.number-row-side { flex: none; max-width: 55%; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 12px; font-size: 14px; }
+.number-row-open { color: #14532d; font-weight: 700; white-space: nowrap; }
+.number-list .empty { margin: 14px 0 0; }
+.number-list-more { margin-top: 14px; }
+@media (max-width: 560px) {
+  .number-list-body { padding: 0 14px 16px; }
+  .number-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .number-row-side { max-width: none; justify-content: flex-start; }
+}
+
+/* Long tables and lists, a page at a time. Printing takes every row. */
+@media screen {
+  :not([data-all-pages]) > tbody > [data-off-page], div > [data-off-page] { display: none !important; }
+}
+.pager { position: sticky; left: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 16px; border-top: 1px solid var(--line); background: #fff; color: #526a5b; font-size: 14px; }
+.pager label { display: flex; align-items: center; gap: 8px; margin: 0; font: inherit; color: inherit; }
+.pager select { width: auto; min-height: 36px; padding: 4px 8px; border: 1px solid #c9d8ce; border-radius: 8px; background: #fff; color: #123524; font: inherit; }
+.pager > div { display: flex; align-items: center; gap: 10px; margin-left: auto; white-space: nowrap; }
+.pager .btn { width: auto; flex: none; }
+.pager .btn:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 560px) {
+  .pager { justify-content: space-between; padding: 12px; }
+  .pager > div { width: 100%; margin: 0; justify-content: space-between; }
+}
+@media print { .pager { display: none; } }

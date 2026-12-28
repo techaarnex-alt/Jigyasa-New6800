@@ -1,3 +1,5 @@
+import { PagedTable } from "./Paged.jsx";
+import { showDate } from "./cellValue.jsx";
 import { printMoneyHtml } from "./printMoney.js";
 import {
   isIndividualPartner,
@@ -88,20 +90,20 @@ function PartnerDashboard() {
   const metrics = partner ? (
     <>
       {staffChild(
-        insightCard("My buyers", buyers.length, "Saved by this account"),
+        insightCard("My buyers", buyers, "Saved by this account"),
       )}
       {staffChild(
         insightCard(
           "Pending actions",
-          pending.length + dues.length,
+          [...pending, ...dues],
           "Pendency and dues",
         ),
       )}
-      {staffChild(insightCard("Open dues", dues.length, "EMI and custom dues"))}
+      {staffChild(insightCard("Open dues", dues, "EMI and custom dues"))}
       {staffChild(
         insightCard(
           "Project status",
-          projectStatus.length,
+          projectStatus,
           "Read-only site records",
         ),
       )}
@@ -109,20 +111,20 @@ function PartnerDashboard() {
   ) : (
     <>
       {staffChild(
-        insightCard("My buyers", buyers.length, "Saved by this account"),
+        insightCard("My buyers", buyers, "Saved by this account"),
       )}
       {staffChild(
-        insightCard("My bookings", bookings.length, "Draft and confirmed"),
+        insightCard("My bookings", bookings, "Draft and confirmed"),
       )}
       {staffChild(
         insightCard(
           "Pending actions",
-          pending.length + dues.length,
+          [...pending, ...dues],
           "Pendency and dues",
         ),
       )}
       {staffChild(
-        insightCard("Plots on hold", holds.length, "Active hold records"),
+        insightCard("Plots on hold", holds, "Active hold records"),
       )}
     </>
   );
@@ -306,18 +308,18 @@ function PartnerSaleReport() {
   const insights = partner ? (
     <>
       {staffChild(
-        insightCard("Buyer files", buyers.length, "Saved through this account"),
+        insightCard("Buyer files", buyers, "Saved through this account"),
       )}
       {staffChild(
-        insightCard("Open pendency", pending.length, "Items to follow up"),
+        insightCard("Open pendency", pending, "Items to follow up"),
       )}
       {staffChild(
-        insightCard("Open dues", dues.length, formatMoney(totalAmount(dues))),
+        insightCard("Open dues", dues, formatMoney(totalAmount(dues))),
       )}
       {staffChild(
         insightCard(
           "Workspace records",
-          activity.length,
+          activity,
           "Buyer, pendency, and dues",
         ),
       )}
@@ -325,20 +327,20 @@ function PartnerSaleReport() {
   ) : (
     <>
       {staffChild(
-        insightCard("Buyer files", buyers.length, "Saved through this account"),
+        insightCard("Buyer files", buyers, "Saved through this account"),
       )}
       {staffChild(
         insightCard(
           "Confirmed bookings",
-          confirmed.length,
+          confirmed,
           formatMoney(totalAmount(confirmed)),
         ),
       )}
       {staffChild(
-        insightCard("Open dues", dues.length, formatMoney(totalAmount(dues))),
+        insightCard("Open dues", dues, formatMoney(totalAmount(dues))),
       )}
       {staffChild(
-        insightCard("Plots on hold", holds.length, "Awaiting confirmation"),
+        insightCard("Plots on hold", holds, "Awaiting confirmation"),
       )}
     </>
   );
@@ -375,7 +377,7 @@ function PartnerSaleReport() {
         </div>
         <div className="panel-body">
           <div className="plot-table-wrap">
-            <table className="plot-table">
+            <PagedTable className="plot-table">
               <thead>
                 <tr>
                   <th>S. No.</th>
@@ -397,7 +399,7 @@ function PartnerSaleReport() {
                   ),
                 )}
               </tbody>
-            </table>
+            </PagedTable>
           </div>
         </div>
       </section>
@@ -670,19 +672,19 @@ function PartnerManagement({ module }) {
       </section>
       <section className="insight-grid">
         {staffChild(
-          insightCard("Partners", partners.length, "Rate set by Admin"),
+          insightCard("Partners", partners, "Rate set by Admin"),
         )}
         {staffChild(
           insightCard(
             "Co-Partners",
-            records.length - partners.length,
+            records.filter((record) => !partners.includes(record)),
             "Rate set by parent Partner",
           ),
         )}
         {staffChild(
           insightCard(
             "Active partners",
-            records.filter((record) => !/paused/i.test(record.status)).length,
+            records.filter((record) => !/paused/i.test(record.status)),
             "Across the hierarchy",
           ),
         )}
@@ -691,7 +693,7 @@ function PartnerManagement({ module }) {
             "Payout records",
             state.records.filter(
               (record) => record.module === "franchise-partner-accounts",
-            ).length,
+            ),
             "Controlled by Admin",
           ),
         )}
@@ -709,7 +711,7 @@ function PartnerManagement({ module }) {
           </div>
           <div className="panel-body">
             <div className="plot-table-wrap">
-              <table className="plot-table">
+              <PagedTable className="plot-table">
                 <thead>
                   <tr>
                     <th>Name</th>
@@ -732,7 +734,7 @@ function PartnerManagement({ module }) {
                     ),
                   )}
                 </tbody>
-              </table>
+              </PagedTable>
             </div>
           </div>
         </article>
@@ -990,7 +992,7 @@ function PartnerPayouts({ module }) {
         {staffChild(
           insightCard(
             "Registered partners",
-            partners.length,
+            partners,
             "Fixed rates saved on profile",
           ),
         )}
@@ -999,6 +1001,7 @@ function PartnerPayouts({ module }) {
             "Recorded sales",
             formatMoney(totalSales),
             "Sale amount across payouts",
+            records.map((record) => ({ record, value: formatMoney(moneyValue(partnerFinanceData(record, partnerPayoutPrefix).saleAmount)) })),
           ),
         )}
         {staffChild(
@@ -1006,10 +1009,11 @@ function PartnerPayouts({ module }) {
             "Payout payable",
             formatMoney(totalPayout),
             "Before transaction payments",
+            records,
           ),
         )}
         {staffChild(
-          insightCard("Payout records", records.length, "Normal and manual"),
+          insightCard("Payout records", records, "Normal and manual"),
         )}
       </section>
       <section className="workspace">
@@ -1026,7 +1030,7 @@ function PartnerPayouts({ module }) {
           </div>
           <div className="panel-body">
             <div className="plot-table-wrap">
-              <table className="plot-table">
+              <PagedTable className="plot-table">
                 <thead>
                   <tr>
                     <th>No.</th>
@@ -1050,7 +1054,7 @@ function PartnerPayouts({ module }) {
                     ),
                   )}
                 </tbody>
-              </table>
+              </PagedTable>
             </div>
           </div>
         </article>
@@ -1271,7 +1275,7 @@ function FranchisePartnerAccounts({ module }) {
         {staffChild(
           insightCard(
             "Partners",
-            partners.length,
+            partners,
             "Profiles in this franchise",
           ),
         )}
@@ -1280,6 +1284,7 @@ function FranchisePartnerAccounts({ module }) {
             "Received from partners",
             formatMoney(totalReceived),
             "All saved ledger entries",
+            records.filter((record) => record.status === "Received from partner"),
           ),
         )}
         {staffChild(
@@ -1287,6 +1292,7 @@ function FranchisePartnerAccounts({ module }) {
             "Paid to partners",
             formatMoney(totalPaid),
             "All saved ledger entries",
+            records.filter((record) => record.status === "Paid to partner"),
           ),
         )}
         {staffChild(
@@ -1294,6 +1300,7 @@ function FranchisePartnerAccounts({ module }) {
             "Net paid",
             formatMoney(totalPaid - totalReceived),
             "Paid minus received",
+            records,
           ),
         )}
       </section>
@@ -1309,7 +1316,7 @@ function FranchisePartnerAccounts({ module }) {
         </div>
         <div className="panel-body">
           <div className="plot-table-wrap">
-            <table className="plot-table">
+            <PagedTable className="plot-table">
               <thead>
                 <tr>
                   <th>Partner</th>
@@ -1331,7 +1338,7 @@ function FranchisePartnerAccounts({ module }) {
                   ),
                 )}
               </tbody>
-            </table>
+            </PagedTable>
           </div>
         </div>
       </section>
@@ -1351,7 +1358,7 @@ function FranchisePartnerAccounts({ module }) {
           </div>
           <div className="panel-body">
             <div className="plot-table-wrap">
-              <table className="plot-table">
+              <PagedTable className="plot-table">
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -1374,7 +1381,7 @@ function FranchisePartnerAccounts({ module }) {
                     ),
                   )}
                 </tbody>
-              </table>
+              </PagedTable>
             </div>
           </div>
         </article>
@@ -1434,7 +1441,7 @@ function PartnerTransactions({ module }) {
             <strong>{asText(record.contact)}</strong>
           </td>
           <td>{asText(item.mode || "—")}</td>
-          <td>{asText(item.date || "—")}</td>
+          <td>{asText(showDate(item.date) || "—")}</td>
           <td>{staffChild(formatMoney(moneyValue(item.grossAmount)))}</td>
           <td>{staffChild(formatMoney(brokerageTdsAmount(record)))}</td>
           <td>
@@ -1632,22 +1639,25 @@ function PartnerTransactions({ module }) {
         {staffChild(
           insightCard(
             "Brokerage payments",
-            records.length,
+            records,
             "Saved payment entries",
           ),
         )}
         {staffChild(
-          insightCard("Gross brokerage", formatMoney(gross), "Before 5% TDS"),
+          insightCard("Gross brokerage", formatMoney(gross), "Before 5% TDS",
+            records.map((record) => ({ record, value: formatMoney(moneyValue(partnerFinanceData(record, partnerTransactionPrefix).grossAmount)) }))),
         )}
         {staffChild(
           insightCard(
             "TDS deducted",
             formatMoney(tds),
             "Fixed 5% across payments",
+            records.map((record) => ({ record, value: formatMoney(brokerageTdsAmount(record)) })),
           ),
         )}
         {staffChild(
-          insightCard("Net paid", formatMoney(paid), "Amount released"),
+          insightCard("Net paid", formatMoney(paid), "Amount released",
+            records.map((record) => ({ record, value: formatMoney(brokerageNetAmount(record)) }))),
         )}
       </section>
       <section className="workspace">
@@ -1664,7 +1674,7 @@ function PartnerTransactions({ module }) {
           </div>
           <div className="panel-body">
             <div className="plot-table-wrap">
-              <table className="plot-table">
+              <PagedTable className="plot-table">
                 <thead>
                   <tr>
                     <th>No.</th>
@@ -1689,7 +1699,7 @@ function PartnerTransactions({ module }) {
                     ),
                   )}
                 </tbody>
-              </table>
+              </PagedTable>
             </div>
           </div>
         </article>

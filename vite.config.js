@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig, normalizePath } from "vite";
 import serveSoftware from "./software/server.cjs";
+import { copyFile } from "node:fs/promises";
 
 const softwareServerDirectory = normalizePath(
   fileURLToPath(new URL("./software/", import.meta.url)),
@@ -12,6 +13,13 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    {
+      name: "static-staff-entry",
+      async writeBundle(options) {
+        const directory = options.dir || "dist";
+        await copyFile(directory + "/software/software.html", directory + "/software/index.html");
+      },
+    },
     {
       name: "staff-software",
       // The staff software keeps the signed-in user in memory, so a live code

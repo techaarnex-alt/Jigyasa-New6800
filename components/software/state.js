@@ -207,10 +207,10 @@ const modules = [
   {
     number: 14,
     id: "report",
-    label: "Reports",
-    eyebrow: "REPORTING",
+    label: "Project Income Report",
+    eyebrow: "ACCOUNT",
     description:
-      "Expense reporting for Account users, with full reporting controls for the Administrator.",
+      "Income of each project and block after company cost and partner commission.",
     titleLabel: "Report name",
     contactLabel: "Prepared by",
     referenceLabel: "Financial year / selected rate",
@@ -530,7 +530,6 @@ const partnerModuleOrder = [
 const accountModuleIds = new Set([
   "account-summary",
   "expenses",
-  "report",
   "registration",
   "daybook",
   "registry",
@@ -553,7 +552,7 @@ const moduleGroups = [
   { label: "Registration", moduleIds: ["registration"] },
   {
     label: "Account",
-    moduleIds: ["daybook", "expenses", "accounts", "account-summary", "notes"],
+    moduleIds: ["daybook", "expenses", "accounts", "account-summary", "report", "pending-balance-report", "notes"],
   },
   { label: "Partner Management", moduleIds: salesModuleIds },
   {
@@ -578,7 +577,6 @@ const moduleGroups = [
     label: "Investor Management",
     moduleIds: ["investor", "investor-fund-ledger"],
   },
-  { label: "Reports", moduleIds: ["pending-balance-report", "report"] },
 ];
 
 const operationsGroups = [
@@ -588,6 +586,7 @@ const operationsGroups = [
 const state = {
   token: localStorage.getItem("jigyasa-session") || "",
   user: null,
+  viewAs: null,
   users: [],
   loginRole: "Administrator",
   setupRequired: false,
@@ -625,7 +624,6 @@ const state = {
   lekhPatrAdd: false,
   lekhPatrFilter: { searchType: "All", query: "", from: "", to: "" },
   adminTool: "",
-  reportTool: "",
 };
 
 export {

@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from "react";
+﻿import { plotChosenEvent } from "./BookingPrice.jsx";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   registrationBlockOptions,
@@ -37,4 +38,5 @@ export function updateRegistrationPicker(form, project, block) {
       detail: { project, block, plotNumber: "" },
     }),
   );
+  form.dispatchEvent(new Event(plotChosenEvent));
 }

@@ -1,3 +1,5 @@
+import { bookingTotal } from "../../features/erp-core/booking-price.js";
+import { plotSides } from "./PlotCards.jsx";
 import { printMoneyHtml } from "./printMoney.js";
 import { emiSchedule, monthName } from "./emi.js";
 import { esc, showNotice } from "./session.js";
@@ -7,6 +9,7 @@ import { receiptStyles } from "./printStyles.js";
 import { state } from "./state.js";
 import { registrationData, todayInputValue } from "./Registration.jsx";
 import { allotmentStyles } from "./printStyles.js";
+import { fitOnePage } from "./printFit.js";
 import { recordStyles } from "./printStyles.js";
 
 function registrationPdfValue(value) {
@@ -32,7 +35,7 @@ function registrationPaymentDetails(record, data) {
   });
   const plot = linkedPlot ? plotData(linkedPlot) : {};
   const receivedAmount = moneyValue(plot.bookingAmount || data.bookingAmount);
-  const totalAmount = moneyValue(plot.saleValue || data.basicPrice);
+  const totalAmount = moneyValue(bookingTotal(data, plot.saleValue || data.basicPrice));
   const paymentStatus = String(plot.paymentStatus || "").trim();
   const fullyPaid =
     /^fully paid$/i.test(paymentStatus) ||
@@ -117,11 +120,14 @@ function downloadAllotmentLetter(id) {
     plot = payment.plot || {};
   const financials = plotFinancials(plot);
   const basicAmount = moneyValue(data.basicPrice) || financials.basicValue || 0;
-  const plcPercent = moneyValue(plot.plcPercent) || 0;
-  const plcAmount = plcPercent
+  const plcPercent = moneyValue(data.totalPrice ? data.plcPercent : plot.plcPercent) || 0;
+  const developmentCharges = data.totalPrice ? moneyValue(data.developmentCharges) || 0 : 0;
+  const plcAmount = data.totalPrice
+    ? moneyValue(data.plcAmount) || 0
+    : plcPercent
     ? financials.plcAmount || (basicAmount * plcPercent) / 100
     : 0;
-  const totalAmount = basicAmount + plcAmount;
+  const totalAmount = basicAmount + plcAmount + developmentCharges;
   const plotAreaValue = plotArea(plot);
   const customerId = data.customerId || data.formNumber || `CUST-${record.id}`;
   const project = data.project || data.location || "Project";
@@ -147,12 +153,13 @@ function downloadAllotmentLetter(id) {
     <section><strong><u>IN FAVOUR OF:</u></strong><div class="customer"><span>To</span><strong>${registrationPdfValue(data.name || record.title)}</strong><strong class="customer-id">Customer ID: ${registrationPdfValue(customerId)}</strong><span>S/W/D of</span><strong>${registrationPdfValue(data.guardianName)}</strong><span></span><span>Address</span><strong>${registrationPdfValue(data.address)}</strong><span></span></div></section>
     <p class="subject">Subject: Intimation for allotment of plot no. ${registrationPdfValue(plotLabel)} at our project '${registrationPdfValue(project)}'</p><p class="salutation">Dear Sir/Madam,</p>
     <p class="intro">We are pleased to inform you that your request in the above referred application has been accepted by the company and you have been provisionally allotted a plot in the aforesaid project. The details of the provisionally allotted plot are as follows:</p>
-    <table class="allotment-grid"><tbody><tr><td class="label">Project Name:</td><td class="value">${registrationPdfValue(project)}</td><td class="label">BSP Amount:</td><td class="value">${amount(basicAmount)}</td></tr><tr><td class="label">Plot No:</td><td class="value">${registrationPdfValue(plotLabel)}</td><td class="label">PLC Amount:</td><td class="value">${amount(plcAmount)}</td></tr><tr><td class="label">Size:</td><td class="value">${registrationPdfValue(plotAreaValue ? `${plotAreaValue} sq ft` : "")}</td><td class="label">Total (BSP + PLC):</td><td class="value">${amount(totalAmount)}</td></tr><tr><td class="label">PLC Description:</td><td class="value" colspan="3">${registrationPdfValue(plcDescription)}</td></tr></tbody></table>
+    <table class="allotment-grid"><tbody><tr><td class="label">Project Name:</td><td class="value">${registrationPdfValue(project)}</td><td class="label">BSP Amount:</td><td class="value">${amount(basicAmount)}</td></tr><tr><td class="label">Plot No:</td><td class="value">${registrationPdfValue(plotLabel)}</td><td class="label">PLC Amount:</td><td class="value">${amount(plcAmount)}</td></tr><tr><td class="label">Size:</td><td class="value">${registrationPdfValue(plotAreaValue ? [plotSides(plot), `${plotAreaValue} sq ft`].filter(Boolean).join(" = ") : "")}</td><td class="label">Total (BSP + PLC${developmentCharges ? " + Development" : ""}):</td><td class="value">${amount(totalAmount)}</td></tr><tr><td class="label">PLC Description:</td><td class="value" colspan="3">${registrationPdfValue(plcDescription)}</td></tr>${developmentCharges ? `<tr><td class="label">Development Charges:</td><td class="value" colspan="3">${amount(developmentCharges)}</td></tr>` : ""}</tbody></table>
     ${moneyValue(data.bookingAmount) > 0 ? `<p><strong>Booking amount paid</strong><br>${registrationPdfAmount(data.bookingAmount)}</p>` : ""}
     <p class="note">* Plot boundaries will be allotted before registry.</p><p class="plc-title">Preferential Location Attribute(s) charges are applicable where the allotted plot is:</p><ul class="plc-list"><li>Green facing: 10% of BSP</li><li>Corner plot: 10% of BSP</li><li>Corner plot abutting green: 15% of BSP</li><li>Corner and park facing plot: 10% of BSP</li><li>50 ft. wide road facing: 10% of BSP</li></ul>
     <p class="terms-intro">PLC charges will be applicable if your allotted plot has a preferential location. The location and area of the provisionally allotted plot are tentative and subject to change, if any. Your application and this allotment are subject to the terms of the application form, buyer agreement, schedule of payments, and all applicable company policies. Please quote your customer ID in all future correspondence.</p>
-    <section class="page-two"><h2 class="terms-heading">Terms &amp; Conditions:</h2><ol class="terms"><li>The customer has paid the booking amount recorded in the company registration record as advance, which will be adjusted towards the purchase money on completion of the transaction.</li><li>The purchaser shall bear stamp duty, registration fees, drafting charges, and other incidental charges for the sale deed.</li><li>The sale deed shall be executed after receipt of the full consideration, in favour of the purchaser or the purchaser's nominee, as applicable.</li><li>The vendor assures the purchaser that the property is free from known encumbrances, charges, and mortgages, subject to verification of original records.</li><li>Allotment is on a first-come, first-served basis.</li><li>Final allotment remains at the discretion of the company, which may reject an application without assigning a reason.</li><li>If a cheque is dishonoured, the purchaser must arrange an alternative payment within the time specified by the company.</li><li>If payment is not submitted on time, the company may take action available under the application form and applicable law.</li><li>Late payment charges may apply to overdue instalments or custom payments.</li><li>The purchaser must complete registry formalities within the period notified by the company after payment and document requirements are satisfied.</li><li>If the company cannot confirm allotment for reasons attributable to the project, the purchaser's remedy will be governed by the signed application and applicable law.</li><li>PLCs are payable in addition to BSP wherever applicable.</li><li>The purchaser shall not transfer or resell the allotted plot without the company’s written approval, where required.</li><li>After possession, the purchaser shall have no claim against the developer for changes caused by ordinary maintenance, repairs, installations, or statutory requirements.</li><li>In case of the purchaser's death, the plot will devolve upon the legal heir(s), subject to required documentation.</li><li>Cancellation charges, if applicable, will be governed by the signed application form and the company's prevailing written policy.</li></ol><h3 class="jurisdiction">JURISDICTION:</h3><p class="jurisdiction-copy">Lucknow alone shall have jurisdiction in all matters arising out of or concerning this transaction.</p><div class="signature"><div>Date: ${esc(allotmentLetterDate(data.bookingDate))}<br>Place: Lucknow</div><div class="authority">Jigyasa Infratech Private Limited<br><em>(Signature of authority)</em></div></div></section><p class="footer-note">Generated from the saved registration record. Review the details and use the print dialog to save as PDF.</p></main></body></html>`);
+    <section class="terms-section"><h2 class="terms-heading">Terms &amp; Conditions:</h2><ol class="terms"><li>The customer has paid the booking amount recorded in the company registration record as advance, which will be adjusted towards the purchase money on completion of the transaction.</li><li>The purchaser shall bear stamp duty, registration fees, drafting charges, and other incidental charges for the sale deed.</li><li>The sale deed shall be executed after receipt of the full consideration, in favour of the purchaser or the purchaser's nominee, as applicable.</li><li>The vendor assures the purchaser that the property is free from known encumbrances, charges, and mortgages, subject to verification of original records.</li><li>Allotment is on a first-come, first-served basis.</li><li>Final allotment remains at the discretion of the company, which may reject an application without assigning a reason.</li><li>If a cheque is dishonoured, the purchaser must arrange an alternative payment within the time specified by the company.</li><li>If payment is not submitted on time, the company may take action available under the application form and applicable law.</li><li>Late payment charges may apply to overdue instalments or custom payments.</li><li>The purchaser must complete registry formalities within the period notified by the company after payment and document requirements are satisfied.</li><li>If the company cannot confirm allotment for reasons attributable to the project, the purchaser's remedy will be governed by the signed application and applicable law.</li><li>PLCs are payable in addition to BSP wherever applicable.</li><li>The purchaser shall not transfer or resell the allotted plot without the company’s written approval, where required.</li><li>After possession, the purchaser shall have no claim against the developer for changes caused by ordinary maintenance, repairs, installations, or statutory requirements.</li><li>In case of the purchaser's death, the plot will devolve upon the legal heir(s), subject to required documentation.</li><li>Cancellation charges, if applicable, will be governed by the signed application form and the company's prevailing written policy.</li></ol><h3 class="jurisdiction">JURISDICTION:</h3><p class="jurisdiction-copy">Lucknow alone shall have jurisdiction in all matters arising out of or concerning this transaction.</p><div class="signature"><div>Date: ${esc(allotmentLetterDate(data.bookingDate))}<br>Place: Lucknow</div><div class="authority">Jigyasa Infratech Private Limited<br><em>(Signature of authority)</em></div></div></section></main><p class="footer-note">Generated from the saved registration record. Review the details and use the print dialog to save as PDF.</p></body></html>`);
   popup.document.close();
+  fitOnePage(popup.document.querySelector(".letter"));
   popup.focus();
   popup.print();
 }
@@ -188,6 +195,9 @@ function downloadRegistrationPdf(id, targetWindow = null) {
     ...(data.partner ? [["Partner detail", data.partner]] : []),
     ...(data.partnerName ? [["Partner name", data.partnerName]] : []),
     ["Basic price", data.basicPrice, registrationPdfAmount],
+    ...(data.totalPrice && Number(data.plcAmount) ? [[`PLC (${data.plcPercent}%)`, data.plcAmount, registrationPdfAmount]] : []),
+    ...(data.totalPrice && Number(data.developmentCharges) ? [["Development charges", data.developmentCharges, registrationPdfAmount]] : []),
+    ...(data.totalPrice ? [["Total price", data.totalPrice, registrationPdfAmount]] : []),
     ["Booking amount", data.bookingAmount, registrationPdfAmount],
     ["Payment type", data.paymentPlan],
     ...(plan ? [["Monthly EMI", plan.monthly, printMoneyHtml], ["EMI term", `${plan.months} months`]] : []),

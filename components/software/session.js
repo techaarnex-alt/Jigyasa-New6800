@@ -2,6 +2,8 @@ import { renderNotice } from "./surface.js";
 import { state } from "./state.js";
 import { renderLogin } from "./SessionScreens.jsx";
 import { amountEditToken } from "./amountEditing.js";
+import { partnerRequest } from "./partnerView.js";
+import { erpFetch } from "../../features/local-storage/transport.js";
 
 function esc(value) {
   return String(value ?? "").replace(
@@ -31,6 +33,7 @@ function showNotice(message, type = "success") {
 }
 
 async function api(url, options = {}, { redirectOnUnauthorized = true } = {}) {
+  url = partnerRequest(url, options);
   const amountToken = amountEditToken(url, options);
   const headers = {
     ...(options.body ? { "Content-Type": "application/json" } : {}),
@@ -38,13 +41,14 @@ async function api(url, options = {}, { redirectOnUnauthorized = true } = {}) {
     ...(amountToken ? { "X-Amount-Edit-Token": amountToken } : {}),
     ...(options.headers || {}),
   };
-  const response = await fetch(url, { ...options, headers });
+  const response = await erpFetch(url, { ...options, headers });
   const result = await response.json().catch(() => ({}));
   if (response.status === 401) {
     const message = result.error || "Please sign in to continue.";
     if (redirectOnUnauthorized) {
       state.token = "";
       state.user = null;
+      state.viewAs = null;
       localStorage.removeItem("jigyasa-session");
       renderLogin(message);
     }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, showNotice } from "./session.js";
 import { state } from "./state.js";
+import { erpFetch } from "../../features/local-storage/transport.js";
 
 // Phone screenshots are large, so shrink them to a readable JPEG before upload.
 async function shrink(file) {
@@ -18,7 +19,7 @@ async function shrink(file) {
 
 // Saved photos need the login token, so they are fetched instead of linked.
 async function loadProof(id) {
-  const response = await fetch("/api/payment-proofs/" + encodeURIComponent(id), {
+  const response = await erpFetch("/api/payment-proofs/" + encodeURIComponent(id), {
     headers: { Authorization: `Bearer ${state.token}` },
   });
   if (!response.ok) throw new Error("The photo could not be loaded.");

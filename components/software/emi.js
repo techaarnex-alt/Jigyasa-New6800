@@ -1,4 +1,4 @@
-// Interest-free EMI plan: (basic price − booking amount) split over the chosen months.
+// Interest-free EMI plan: (total price − booking amount) split over the chosen months.
 export const emiTenures = [6, 12, 18, 24, 48, 60];
 
 // Same day in a later month; 31 Jan + 1 month gives the last day of February.
@@ -8,9 +8,9 @@ function addMonths(iso, count) {
   return new Date(Date.UTC(year, month - 1 + count, Math.min(day, last))).toISOString().slice(0, 10);
 }
 
-export function emiSchedule({ basicPrice, bookingAmount, bookingDate, emiMonths }) {
+export function emiSchedule({ totalPrice, basicPrice, bookingAmount, bookingDate, emiMonths }) {
   const months = Number(emiMonths);
-  const balance = Math.round((Number(basicPrice) || 0) * 100) - Math.round((Number(bookingAmount) || 0) * 100);
+  const balance = Math.round((Number(totalPrice || basicPrice) || 0) * 100) - Math.round((Number(bookingAmount) || 0) * 100);
   return emiTenures.includes(months) ? splitMonthly(balance, months, bookingDate) : null;
 }
 

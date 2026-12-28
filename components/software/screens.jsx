@@ -1,4 +1,6 @@
 import SalesCommission from "./SalesCommission.jsx";
+import { lazy, Suspense } from "react";
+const PartnerBusinessPortal = lazy(() => import("./PartnerBusinessPortal.jsx"));
 import { modules, state, salesModuleIds } from "./state.js";
 import { renderScreen } from "./surface.js";
 import { PasswordPage } from "./ProjectStatus.jsx";
@@ -20,10 +22,6 @@ import { renderLogin } from "./SessionScreens.jsx";
 
 function renderApp() {
   const module = modules.find((item) => item.id === state.active);
-  if (state.user?.role === "Sales Agent" && state.user.mustChangePassword) {
-    renderScreen(<PasswordPage />);
-    return;
-  }
   if (state.active === "change-password") {
     renderScreen(<PasswordPage />);
     return;
@@ -43,16 +41,16 @@ function renderApp() {
       <StaffLayout>
         <section className="page-head">
           <div>
-            <div className="eyebrow">{"PARTNER MANAGEMENT"}</div>
+            <div className="eyebrow">{state.user?.role === "Sales Agent" ? "PARTNER PORTAL" : "PARTNER MANAGEMENT"}</div>
             <h1>{asText(title)}</h1>
           </div>
         </section>
-        <SalesCommission
+        {state.user?.role === "Sales Agent" || salesSection === "portal-control" ? <Suspense fallback={<div className="panel panel-body" role="status">Loading partner portal…</div>}><PartnerBusinessPortal section={state.user?.role === "Sales Agent" && salesSection === "reports" ? "earnings" : salesSection} admin={isAdmin()} api={api} notify={showNotice} /></Suspense> : <SalesCommission
           section={salesSection}
           admin={isAdmin()}
           api={api}
           notify={showNotice}
-        />
+        />}
       </StaffLayout>,
     );
     return;
@@ -68,6 +66,7 @@ function renderApp() {
 
 async function loadDashboard({ restoreSession = false } = {}) {
   state.active = "dashboard";
+  state.viewAs = null;
   state.selectedId = "";
   state.search = "";
   renderScreen(

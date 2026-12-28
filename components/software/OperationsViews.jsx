@@ -1,3 +1,6 @@
+import { PagedTable } from "./Paged.jsx";
+import { NumberCard } from "./NumberCard.jsx";
+import { cellValue } from "./cellValue.jsx";
 import {
   asText,
   staffAttributes,
@@ -63,7 +66,7 @@ export function operationsTable(heading, columns, rows, esc) {
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 {staffChild(
@@ -86,7 +89,7 @@ export function operationsTable(heading, columns, rows, esc) {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -332,7 +335,7 @@ export function renderOperations(module, state, isAdmin, esc, today) {
         {staffChild(
           staffList(
             columns.map((item) => (
-              <td>{asText(display(item, data[item.name]))}</td>
+              <td>{cellValue(asText(display(item, data[item.name])))}</td>
             )),
           ),
         )}
@@ -369,12 +372,12 @@ export function renderOperations(module, state, isAdmin, esc, today) {
         {staffChild(
           staffList(
             [
-              ["Total leads", records.length],
+              ["Total leads", records],
               [
                 "Open leads",
                 records.filter(
                   (record) => !["Converted", "Closed"].includes(record.status),
-                ).length,
+                ),
               ],
               [
                 "Follow-ups due",
@@ -385,13 +388,10 @@ export function renderOperations(module, state, isAdmin, esc, today) {
                     due <= today &&
                     !["Converted", "Closed"].includes(record.status)
                   );
-                }).length,
+                }),
               ],
-            ].map(([label, count]) => (
-              <article className="insight-card">
-                <div className="insight-label">{staffChild(label)}</div>
-                <div className="insight-value">{staffChild(count)}</div>
-              </article>
+            ].map(([label, items]) => (
+              <NumberCard variant="insight" label={label} value={items.length} items={items} />
             )),
           ),
         )}{" "}

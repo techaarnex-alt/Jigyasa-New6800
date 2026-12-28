@@ -1,9 +1,10 @@
+import { formPrice } from "./BookingPrice.jsx";
 import { useEffect, useRef, useState } from "react";
 import { emiSchedule, emiTenures, monthName, rupees } from "./emi.js";
 
-const watched = ["paymentPlan", "basicPrice", "bookingAmount", "bookingDate", "emiMonths"];
+const watched = ["paymentPlan", "basicPrice", "plcPercent", "developmentCharges", "bookingAmount", "bookingDate", "emiMonths"];
 
-export function EmiPlan({ initial }) {
+export function EmiPlan({ initial, existing }) {
   const target = useRef(null);
   const [values, setValues] = useState(() =>
     Object.fromEntries(watched.map((name) => [name, String(initial[name] || "")])),
@@ -27,7 +28,7 @@ export function EmiPlan({ initial }) {
   }, []);
 
   const active = values.paymentPlan === "Installments";
-  const plan = active ? emiSchedule(values) : null;
+  const plan = active ? emiSchedule({ ...values, totalPrice: formPrice(values, initial, existing)?.total }) : null;
   return (
     <div ref={target} className="registration-field full" hidden={!active}>
       {active && (
@@ -47,7 +48,7 @@ export function EmiPlan({ initial }) {
             <>
               <p className="registration-inventory-note">
                 <strong>{`${rupees(plan.monthly)} per month for ${plan.months} months`}</strong>
-                {` · Balance ${rupees(plan.total)} (basic price minus booking amount), no interest`}
+                {` · Balance ${rupees(plan.total)} (total price minus booking amount), no interest`}
               </p>
               <div className="emi-table">
                 <table>

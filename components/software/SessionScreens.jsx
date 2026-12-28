@@ -2,6 +2,7 @@ import { PasswordToggle } from "./Icons.jsx";
 import { StaffLogo } from "./StaffLogo.jsx";
 import { renderScreen } from "./surface.js";
 import { state } from "./state.js";
+import { storageMode } from "../../features/local-storage/transport.js";
 
 function LoginLayout({ story, points, label, title, description, children }) {
   return (
@@ -57,7 +58,7 @@ function SetupScreen({ error }) {
         </>
       }
       points={[
-        ["Private", "local data file"],
+        ["Storage", storageMode === "local" ? "saved in this browser" : "server data file"],
         ["Secure", "hashed password"],
         ["Ready", "create staff access"],
       ]}
@@ -146,7 +147,7 @@ function LoginScreen({ error }) {
       ]}
       label="LOGIN"
       title="Open your work area"
-      description="Your login automatically opens the sections assigned to your role."
+      description={storageMode === "local" ? "Sign in to an account saved in this browser. Your role opens the sections assigned to you." : "Your login automatically opens the sections assigned to your role."}
     >
       <form id="loginForm">
         <div className="field">

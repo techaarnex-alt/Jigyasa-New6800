@@ -1,10 +1,13 @@
 // Account > Accounts Summary. Read-only: every figure is worked out from entries
 // saved in Daybook, Expenses and other sections, so nothing is typed twice.
+import { PagedTable } from "./Paged.jsx";
+import { NumberCard } from "./NumberCard.jsx";
+import { cellValue, showDate } from "./cellValue.jsx";
 import { MoneyWords } from "./PrintMoney.jsx";
 import { useEffect, useState } from "react";
 import { state } from "./state.js";
 import { api } from "./session.js";
-import { isAdmin } from "./navigation.js";
+import { isAdmin, navigateTo } from "./navigation.js";
 import { renderApp } from "./screens.jsx";
 import { StaffLayout } from "./Layout.jsx";
 import { daybookData } from "./Daybook.jsx";
@@ -98,14 +101,14 @@ function Table({ title, note, columns, rows, empty, file, raw }) {
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table stack-table">
             <thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
             <tbody>
               {rows.map((row, index) => (
                 <tr key={index}>
                   {row.map((value, cell) => (
-                    <td key={cell}>
-                      {value === "" || value == null ? "—" : value}
+                    <td key={cell} data-label={columns[cell]}>
+                      {value === "" || value == null ? "—" : cellValue(value)}
                       {typeof raw?.[index]?.[cell] === "number" && <MoneyWords formatted={value} printOnly />}
                     </td>
                   ))}
@@ -113,7 +116,7 @@ function Table({ title, note, columns, rows, empty, file, raw }) {
               ))}
               {!rows.length && <tr><td colSpan={columns.length} className="empty">{empty}</td></tr>}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -130,17 +133,21 @@ function StatementAmount({ amount }) {
 function Cards({ items }) {
   return (
     <section className="dashboard-grid account-cards">
-      {items.map(([label, value, note]) => (
-        <article className="metric" key={label}>
-          <div className="metric-label">{label}</div>
-          <div className="metric-number">{value}</div>
+      {items.map(([label, value, note, entries]) => (
+        <NumberCard key={label} label={label} value={value} note={note} items={entries}>
           <MoneyWords formatted={value} printOnly />
-          <div className="metric-note">{note}</div>
-        </article>
+        </NumberCard>
       ))}
     </section>
   );
 }
+
+const moneyItem = (row) => ({
+  title: row.party || row.source,
+  info: [row.party && row.source, row.mode, row.reference],
+  value: row.in && row.out ? `${rupees(row.in)} in · ${rupees(row.out)} out` : `${row.out ? "− " : ""}${rupees(row.in || row.out)}`,
+  date: row.date && showDate(row.date),
+});
 
 function Overview({ rows }) {
   const sum = totals(rows);
@@ -153,10 +160,10 @@ function Overview({ rows }) {
   return (
     <>
       <Cards items={[
-        ["Money in", rupees(sum.in), "Receipts and investments"],
-        ["Money out", rupees(sum.out), "Payments and expenses"],
-        ["Net (in − out)", rupees(sum.in - sum.out), "Opening balance not included"],
-        ["Transactions", rows.length, "In the chosen dates"],
+        ["Money in", rupees(sum.in), "Receipts and investments", rows.filter((row) => row.in).map(moneyItem)],
+        ["Money out", rupees(sum.out), "Payments and expenses", rows.filter((row) => row.out).map(moneyItem)],
+        ["Net (in − out)", rupees(sum.in - sum.out), "Opening balance not included", rows.map(moneyItem)],
+        ["Transactions", rows.length, "In the chosen dates", rows.map(moneyItem)],
       ]} />
       <Table title="Month-wise money" file="month-wise" columns={["Month", "Money in", "Money out", "Net"]}
         rows={months.map(line)} raw={months.map(raw)} empty="No money entries yet." />
@@ -225,12 +232,17 @@ function Dues({ commission }) {
   const owed = [...associates.values()].filter((row) => row.pending > 0);
   const payable = owed.reduce((sum, row) => sum + row.payable, 0);
 
+  const dueItem = (item, amount) => ({
+    key: item.record.id, title: item.name, info: [item.where, item.mobile], value: rupees(amount),
+    open: () => navigateTo("customer-ledger", { selectedId: item.record.id }),
+  });
+
   return (
     <>
       <Cards items={[
-        ["To receive", rupees(receivable), "Balance on all bookings"],
-        ["EMI overdue", rupees(overdue), "Instalments past their date"],
-        ...(commission ? [["Commission to pay", rupees(payable), "Approved and due now"]] : []),
+        ["To receive", rupees(receivable), "Balance on all bookings", due.map((item) => dueItem(item, item.balance))],
+        ["EMI overdue", rupees(overdue), "Instalments past their date", due.filter((item) => item.overdue > 0).map((item) => dueItem(item, item.overdue))],
+        ...(commission ? [["Commission to pay", rupees(payable), "Approved and due now", owed.filter((row) => row.payable > 0).map((row) => ({ title: row.name, value: rupees(row.payable) }))]] : []),
       ]} />
       <Table title="Money to receive from buyers" note="As on today. Overdue compares past EMI dates with the payment recorded on the plot."
         file="buyer-dues" columns={["Buyer", "Mobile", "Plot", "Plot value", "Received", "Balance", "Overdue", "Next EMI date"]}

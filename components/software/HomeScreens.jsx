@@ -1,11 +1,14 @@
+import { bookings } from "./LinkedData.jsx";
+import { buyerKey } from "./BuyerLedger.jsx";
+import { NumberCard } from "./NumberCard.jsx";
 import { useEffect, useState } from "react";
-import { expenseRecords, expenseTotals, expenseCutout } from "./Reports.jsx";
+import { expenseData, expenseItem, expenseRecords, expenseTotals, expenseCutout } from "./Reports.jsx";
 import { modules, state } from "./state.js";
 import { StaffLayout } from "./Layout.jsx";
 import { asText, staffChild, staffList, staffText } from "./viewProps.jsx";
 import { formatMoney, dailyDashboardQuote } from "./Dashboard.jsx";
 
-import { isAccount, isPartner, isAdmin } from "./navigation.js";
+import { isAccount, isPartner, isAdmin, canUseModule, navigateTo } from "./navigation.js";
 import { PartnerDashboard } from "./PartnerPortal.jsx";
 import { salesModulePrefix } from "./SalesCommissionViews.jsx";
 
@@ -21,9 +24,36 @@ function Greeting() {
   return greetingFor(hour);
 }
 
+const dueFollowUps = (records) =>
+  records.filter((record) => record.module === "follow-up" && !/completed|not interested|closed/i.test(record.status));
+
+// Everyone with a running booking, once each, and active Buyer Management profiles without one.
+function activeBuyers() {
+  const byBuyer = new Map();
+  for (const item of bookings()) byBuyer.set(buyerKey(item), [...(byBuyer.get(buyerKey(item)) || []), item]);
+  const page = canUseModule(modules.find((module) => module.id === "customer-ledger")) ? "customer-ledger" : "registration";
+  const booked = [...byBuyer.entries()].map(([key, items]) => ({
+    key,
+    title: items[0].name,
+    info: [items[0].mobile, ...items.map((item) => item.where)],
+    status: `${items.length} booking${items.length === 1 ? "" : "s"}`,
+    open: () => navigateTo(page, { selectedId: items[0].record.id }),
+  }));
+  const phone = (value) => String(value || "").replace(/\D/g, "").slice(-10);
+  const known = new Set(bookings().map((item) => phone(item.mobile)).filter(Boolean));
+  const profiles = state.records.filter(
+    (record) =>
+      ["buyers", "customer-management"].includes(record.module) &&
+      !/closed|inactive/i.test(record.status) &&
+      !known.has(phone(record.contact)),
+  );
+  return [...booked, ...profiles];
+}
+
 function AccountDashboard() {
   const records = expenseRecords(),
-    totals = expenseTotals(records);
+    totals = expenseTotals(records),
+    projectExpenses = records.filter((record) => expenseData(record).category === "Project expense");
   const accountOptions = [
     "registration",
     "daybook",
@@ -42,7 +72,7 @@ function AccountDashboard() {
             <div className="eyebrow">ACCOUNT WORKSPACE</div>
             <h1>Accounts overview</h1>
             <p className="hint">
-              Manage expenses, reports, registrations, daybook entries, registry
+              Manage expenses, registrations, daybook entries, registry
               files, plots, and land records.
             </p>
           </div>
@@ -50,9 +80,9 @@ function AccountDashboard() {
             <button
               className="btn btn-outline"
               data-action="switch"
-              data-module="report"
+              data-module="account-summary"
             >
-              Open Reports
+              Accounts Summary
             </button>
             <button
               className="btn btn-gold"
@@ -64,32 +94,14 @@ function AccountDashboard() {
           </div>
         </section>
         <section className="dashboard-grid">
-          <article className="metric">
-            <div className="metric-label">Project expenses</div>
-            <div className="metric-number">
-              {staffChild(formatMoney(totals.project))}
-            </div>
-            <div className="metric-note">Direct project costs</div>
-          </article>
-          <article className="metric">
-            <div className="metric-label">Other expenses</div>
-            <div className="metric-number">
-              {staffChild(formatMoney(totals.other))}
-            </div>
-            <div className="metric-note">Travel, hotel, office, and other</div>
-          </article>
-          <article className="metric">
-            <div className="metric-label">Total expenses</div>
-            <div className="metric-number">
-              {staffChild(formatMoney(totals.total))}
-            </div>
-            <div className="metric-note">All saved records</div>
-          </article>
-          <article className="metric">
-            <div className="metric-label">Expense entries</div>
-            <div className="metric-number">{staffChild(records.length)}</div>
-            <div className="metric-note">Saved expense records</div>
-          </article>
+          {[
+            ["Project expenses", formatMoney(totals.project), "Direct project costs", projectExpenses],
+            ["Other expenses", formatMoney(totals.other), "Travel, hotel, office, and other", records.filter((record) => !projectExpenses.includes(record))],
+            ["Total expenses", formatMoney(totals.total), "All saved records", records],
+            ["Expense entries", records.length, "Saved expense records", records],
+          ].map(([label, value, note, items]) => (
+            <NumberCard key={label} label={label} value={value} note={note} items={items.map(expenseItem)} />
+          ))}
         </section>
         <section className="panel mt-[20px]!">
           <div className="panel-head">
@@ -132,17 +144,7 @@ function AccountDashboard() {
 function Dashboard() {
   if (isAccount()) return <AccountDashboard />;
   if (isPartner()) return <PartnerDashboard />;
-  const total = state.records.length;
-  const kept = state.records.filter((record) => record.kept).length;
-  const followups = state.records.filter(
-    (record) =>
-      record.module === "follow-up" && !/completed/i.test(record.status),
-  ).length;
-  const activeBuyers = state.records.filter(
-    (record) =>
-      ["buyers", "customer-management"].includes(record.module) &&
-      !/closed|inactive/i.test(record.status),
-  ).length;
+  const all = [...state.records].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   const quote = dailyDashboardQuote();
   return (
     <StaffLayout>
@@ -196,26 +198,14 @@ function Dashboard() {
           </div>
         </section>
         <section className="dashboard-grid">
-          <article className="metric">
-            <div className="metric-label">All records</div>
-            <div className="metric-number">{staffChild(total)}</div>
-            <div className="metric-note">Across all modules</div>
-          </article>
-          <article className="metric">
-            <div className="metric-label">Follow-ups due</div>
-            <div className="metric-number">{staffChild(followups)}</div>
-            <div className="metric-note">Open buyer actions</div>
-          </article>
-          <article className="metric">
-            <div className="metric-label">Active buyers</div>
-            <div className="metric-number">{staffChild(activeBuyers)}</div>
-            <div className="metric-note">Current buyer files</div>
-          </article>
-          <article className="metric">
-            <div className="metric-label">Kept records</div>
-            <div className="metric-number">{staffChild(kept)}</div>
-            <div className="metric-note">Marked for attention</div>
-          </article>
+          {[
+            ["All records", all, "Across all modules", "No records have been saved yet."],
+            ["Follow-ups due", dueFollowUps(all), "Open buyer actions", "No follow-up is due. New ones are added in Follow Up."],
+            ["Active buyers", activeBuyers(), "Current buyer files", "No active buyers yet. A booking saved in Registration appears here."],
+            ["Kept records", all.filter((record) => record.kept), "Marked for attention", "Nothing is marked. Use the Keep button on a record to see it here."],
+          ].map(([label, items, note, empty]) => (
+            <NumberCard key={label} label={label} value={items.length} note={note} items={items} empty={empty} />
+          ))}
         </section>
         <section className="dashboard-quote">
           <div className="dashboard-quote-content">
@@ -229,4 +219,4 @@ function Dashboard() {
   );
 }
 
-export { Dashboard };
+export { Dashboard, activeBuyers, dueFollowUps };

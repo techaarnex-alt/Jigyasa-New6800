@@ -1,22 +1,29 @@
 ﻿import { FiMenu } from "react-icons/fi";
 import { NavigationIcon } from "./Icons.jsx";
+import { useLayoutEffect, useRef } from "react";
 import { StaffLogo } from "./StaffLogo.jsx";
 import { navigationItems, isAccount, isPartner } from "./navigation.js";
 import { initials, roleLabel } from "./session.js";
 import { state } from "./state.js";
+import { viewingPartner } from "./partnerView.js";
 import { LinkedData } from "./LinkedData.jsx";
+import { LocalStorageTools } from "./LocalStorageTools.jsx";
 
 function ModuleButton({ module }) {
+  const active = state.active === module.id ||
+    (module.id === "dashboard" && state.active === "sales-commission-overview");
   return (
     <button
       className={
-        state.active === module.id ? "module-btn active" : "module-btn"
+        active ? "module-btn active" : "module-btn"
       }
       data-action="switch"
       data-module={module.id}
+      aria-current={active ? "page" : undefined}
     >
       <NavigationIcon section={module.id} />
       <span className="nav-label">{module.navLabel || module.label}</span>
+      {active && <span className="nav-current-label" aria-hidden="true">Open</span>}
     </button>
   );
 }
@@ -57,9 +64,11 @@ function SidebarGroup({ group, nested = false }) {
             }
             data-action="switch"
             data-module={module.id}
+            aria-current={state.active === module.id ? "page" : undefined}
             key={module.id}
           >
-            {module.navLabel || module.label}
+            <span className="nav-label">{module.navLabel || module.label}</span>
+            {state.active === module.id && <span className="nav-current-label" aria-hidden="true">Open</span>}
           </button>
         ))}
         {group.subgroups.map((subgroup) => (
@@ -72,6 +81,19 @@ function SidebarGroup({ group, nested = false }) {
 
 function StaffSidebar() {
   const items = navigationItems();
+  const navigation = useRef(null);
+  const activeModule = state.active;
+
+  useLayoutEffect(() => {
+    const menu = navigation.current;
+    const current = menu?.querySelector('[aria-current="page"]');
+    if (!current) return;
+    const viewport = menu.getBoundingClientRect();
+    const selected = current.getBoundingClientRect();
+    // Scroll only the sidebar so the current section stays visible after remounts.
+    if (selected.bottom > viewport.bottom - 12) menu.scrollTop += selected.bottom - viewport.bottom + 12;
+    else if (selected.top < viewport.top + 12) menu.scrollTop += selected.top - viewport.top - 12;
+  }, [activeModule]);
 
   return (
     <aside id="staff-sidebar" className="sidebar" aria-label="Main navigation">
@@ -89,7 +111,7 @@ function StaffSidebar() {
           <span className="brand-tag">Jigyasa Infra Pvt Ltd</span>
         </span>
       </a>
-      <nav className="modulebar" aria-label="Software modules">
+      <nav ref={navigation} className="modulebar" aria-label="Software modules">
         <div className="modulebar-inner">
           <ModuleButton module={{ id: "dashboard", label: "Dashboard" }} />
           {items.map((item) =>
@@ -99,12 +121,19 @@ function StaffSidebar() {
               <SidebarGroup group={item} key={item.label} />
             ),
           )}
-          <ModuleButton
-            module={{ id: "change-password", label: "Change Password" }}
-          />
-          <button className="module-btn logout" data-action="logout">
+          {!viewingPartner() && (
+            <ModuleButton
+              module={{ id: "change-password", label: "Change Password" }}
+            />
+          )}
+          <button
+            className="module-btn logout"
+            data-action={viewingPartner() ? "close-partner-account" : "logout"}
+          >
             <NavigationIcon section="logout" />
-            <span className="nav-label">Logout</span>
+            <span className="nav-label">
+              {viewingPartner() ? "Back to admin" : "Logout"}
+            </span>
           </button>
         </div>
       </nav>
@@ -147,8 +176,11 @@ function StaffHeader() {
             </div>
             <div className="user-role">
               <span>{roleLabel(state.user?.role) || "Staff"}</span>
-              <button className="profile-logout" data-action="logout">
-                Logout
+              <button
+                className="profile-logout"
+                data-action={viewingPartner() ? "close-partner-account" : "logout"}
+              >
+                {viewingPartner() ? "Back to admin" : "Logout"}
               </button>
             </div>
           </div>
@@ -174,6 +206,22 @@ export function StaffLayout({ children }) {
       <div className="app-main">
         <StaffHeader />
         <main className="main">
+          {viewingPartner() && (
+            <aside className="partner-view-bar" aria-label="Partner account view">
+              <span>
+                <strong>You are viewing {state.user?.name}'s account.</strong>{" "}
+                This is what the partner sees. View only.
+              </span>
+              <button
+                type="button"
+                className="btn btn-gold btn-small"
+                data-action="close-partner-account"
+              >
+                Back to admin
+              </button>
+            </aside>
+          )}
+          <LocalStorageTools />
           {children}
           <LinkedData />
         </main>

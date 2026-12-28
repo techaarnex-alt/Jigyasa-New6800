@@ -3,7 +3,7 @@ const { existsSync } = require("node:fs");
 const { mkdir, readFile, rename, writeFile } = require("node:fs/promises");
 const path = require("node:path");
 const operationsSchema = import("../features/staff-operations/operations-schema.js");
-const { handleSales, salesAgentRole, registrationSalesOptions, assignRegistrationSale } = require("./sales-commission.cjs");
+const { handleSales, salesAgentRole, registrationSalesOptions, assignRegistrationSale, attachPartnerAccount } = require("./sales-commission.cjs");
 const { prepareRegistrationPlot } = require("./registration.cjs");
 const { preparePlotInventory, prepareProjectStatusPlots } = require("./plot-inventory.cjs");
 const { amountChanged, issueAmountGrant, hasAmountGrant, consumeAmountGrant, lockedMessage } = require("./amount-edit.cjs");
@@ -11,6 +11,7 @@ const passwordVault = require("./password-vault.cjs");
 const { handleAdminCenter } = require("./admin-center.cjs");
 const { handleCancellation } = require("./cancellation.cjs");
 const { handlePayments } = require("./payments.cjs");
+const { partnerCredentials } = require("./partner-credentials.cjs");
 
 const localDatabasePath = path.join(__dirname, "data.json");
 const legacyDatabasePath = path.resolve(__dirname, "../../data.json");
@@ -272,7 +273,7 @@ async function handleApi(request, response, pathname) {
     const expectedHash = user?.passwordHash ? Buffer.from(user.passwordHash, "hex") : null;
     const valid = Boolean(user && providedHash && expectedHash?.length === providedHash.length && timingSafeEqual(providedHash, expectedHash));
     const requestedRole = cleanText(accessType, 40).toLowerCase();
-    const roleMatches = !requestedRole || requestedRole === String(user?.role || "").toLowerCase() || (requestedRole === "admin" && isAdmin(user));
+    const roleMatches = !requestedRole || requestedRole === String(user?.role || "").toLowerCase() || (requestedRole === "admin" && isAdmin(user)) || (requestedRole === "partner" && user?.role === salesAgentRole);
     if (!valid || !roleMatches) return send(response, 401, { error: "Incorrect login ID, password, or access type." });
     if (user.role === salesAgentRole) {
       return serializeDatabaseMutation(async () => {
@@ -318,9 +319,12 @@ async function handleApi(request, response, pathname) {
 
   const auth = requireSession(request, response);
   if (!auth) return;
+  if (pathname === "/api/partner-portal/openapi" && request.method === "GET") {
+    return isAdmin(auth.session) ? send(response,200,require("./partner-portal.openapi.json")) : send(response,403,{ error:"Administrator access required." });
+  }
 
   const revokeSalesSessions = (username, except) => {
-    for (const [token, session] of sessions) if (token !== except && session.role === salesAgentRole && session.username === username) sessions.delete(token);
+    for (const [token, session] of sessions) if (token !== except && session.username === username) sessions.delete(token);
   };
   if (pathname === "/api/sales-commission") {
     return handleSales(request,response,auth.session,{ isAdmin,send,readDatabase,writeDatabase,readBody,serializeDatabaseMutation,
@@ -413,8 +417,9 @@ async function handleApi(request, response, pathname) {
       if (!managedRoles.has(role)) return send(response, 400, { error: "Choose Employee, Franchise, Partner, or Account access." });
       const data = await readDatabase();
       if (data.users.some(user => user.username.toLowerCase() === username)) return send(response, 409, { error: "This login ID is already in use." });
-      const user = createUser({ username, password, name, role, employeeRecordId: cleanText(input.employeeRecordId, 80) });
+      const user = createUser({ username, password, name, role:role === "Partner" ? salesAgentRole : role, employeeRecordId: cleanText(input.employeeRecordId, 80) });
       data.users.push(user);
+      if (role === "Partner") attachPartnerAccount(data,user);
       await writeDatabase(data);
       return send(response, 200, { user: { username, name, role, employeeRecordId: user.employeeRecordId, createdAt: user.createdAt } });
     });
@@ -444,17 +449,27 @@ async function handleApi(request, response, pathname) {
     return serializeDatabaseMutation(async () => {
       const input = await readBody(request);
       const partner = input.record || {};
-      const username = cleanText(input.username, 80).toLowerCase();
-      const password = String(input.password || "");
       const name = cleanText(partner.title, 140);
       if (!new Set(["partner-management", "franchise-partners"]).has(partner.module) || partner.id) return send(response, 400, { error: "A new partner profile is required." });
       if (!name) return send(response, 400, { error: "Partner name is required." });
-      if (!validUsername(username)) return send(response, 400, { error: "Login ID must contain 3–80 lowercase letters, numbers, dots, hyphens, or underscores." });
-      if (!validPassword(password)) return send(response, 400, { error: "Use at least 8 characters with uppercase, lowercase, and a number." });
+      const prefix = "PARTNER_FORM:";
+      let profile = {};
+      if (String(partner.notes || "").startsWith(prefix)) {
+        try { profile = JSON.parse(partner.notes.slice(prefix.length)); }
+        catch { return send(response, 400, { error: "Invalid partner profile." }); }
+        if (!profile || typeof profile !== "object" || Array.isArray(profile)) return send(response, 400, { error: "Invalid partner profile." });
+      }
+      let credentials;
+      try { credentials = partnerCredentials(name, profile.mobile || partner.contact); }
+      catch (error) { return send(response, error.status || 400, { error: error.message }); }
+      const { username, password } = credentials;
       const data = await readDatabase();
-      if (data.users.some(user => user.username.toLowerCase() === username)) return send(response, 409, { error: "This login ID is already in use." });
+      if (data.users.some(user => user.username.toLowerCase() === username.toLowerCase())) return send(response, 409, { error: "A partner login with these initials and mobile ending already exists." });
+      if (String(partner.notes || "").startsWith(prefix)) partner.notes = prefix + JSON.stringify({ ...profile, mobile: password, loginId: username });
       const record = recordFrom(partner, null);
-      data.users.push(createUser({ username, password, name, role: "Partner", employeeRecordId: record.id }));
+      const account = createUser({ username, password, name, role: salesAgentRole, employeeRecordId: record.id });
+      data.users.push(account);
+      attachPartnerAccount(data,account,{ mobile:password, email:cleanText(profile.email,160), address:cleanText(profile.address,350) });
       data.records.unshift(record);
       data.activity = data.activity || [];
       data.activity.unshift({ id: randomBytes(10).toString("hex"), action: "Created", module: record.module, title: record.title, reference: record.reference, status: record.status, by: auth.session.name, at: new Date().toISOString() });
@@ -497,7 +512,7 @@ async function handleApi(request, response, pathname) {
     const salesAccount = auth.session.role === salesAgentRole ? data.users.find(user => user.username === auth.session.username) : null;
     if (salesAccount && !data.salesCommission?.agents.find(agent => agent.username === salesAccount.username)?.active) return send(response,403,{ error:"Your sales account is inactive." });
     return send(response, 200, { records, activity, user: { name: auth.session.name, role: auth.session.role, username: auth.session.username,
-      ...(salesAccount ? { mustChangePassword:Boolean(salesAccount.salesMustChange) } : {}) } });
+      ...(salesAccount ? { mustChangePassword:Boolean(salesAccount.salesMustChange), permissions:data.salesCommission.agents.find(agent => agent.username === salesAccount.username)?.permissions } : {}) } });
   }
 
   if (pathname === "/api/operations" && request.method === "POST") {

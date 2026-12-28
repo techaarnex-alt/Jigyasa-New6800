@@ -1,3 +1,4 @@
+import { PagedTable } from "./Paged.jsx";
 import { useState } from "react";
 import { StaffLayout } from "./Layout.jsx";
 import { asText, staffChild, staffText, staffList } from "./viewProps.jsx";
@@ -327,7 +328,7 @@ function ProjectStatus({ module }) {
       </form>
       {staffChild(form)}
       <section className="plot-table-wrap project-status-table">
-        <table className="plot-table">
+        <PagedTable className="plot-table">
           <thead>
             <tr>
               <th scope="col">S. No.</th>
@@ -351,7 +352,7 @@ function ProjectStatus({ module }) {
               ),
             )}
           </tbody>
-        </table>
+        </PagedTable>
       </section>
       {isAdmin() && <ProjectReport query={query} />}
     </StaffLayout>

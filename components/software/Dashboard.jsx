@@ -1,3 +1,5 @@
+import { NumberCard } from "./NumberCard.jsx";
+import { showDate } from "./cellValue.jsx";
 import { asText, staffText, staffChild, staffList } from "./viewProps.jsx";
 import { esc } from "./session.js";
 import { buyerDetailsPrefix, state } from "./state.js";
@@ -39,10 +41,7 @@ function recordStatus(record) {
 }
 
 function shortDate(value) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+  return Number.isNaN(new Date(value).getTime()) ? "" : showDate(value);
 }
 
 function statusMatches(record, terms) {
@@ -116,15 +115,17 @@ function dailyDashboardQuote() {
   return quotes[dayNumber % quotes.length];
 }
 
-function insightCard(label, value, note = "") {
+// An array as the value shows its length; clicking the card lists its entries.
+function insightCard(label, value, note = "", items) {
+  const list = Array.isArray(value) ? value : items;
   return (
-    <article className="insight-card">
-      <div className="insight-label">{asText(label)}</div>
-      <div className="insight-value">{asText(value)}</div>
-      {staffChild(
-        note ? <div className="insight-note">{asText(note)}</div> : "",
-      )}
-    </article>
+    <NumberCard
+      variant="insight"
+      label={asText(label)}
+      value={Array.isArray(value) ? value.length : asText(value)}
+      note={asText(note)}
+      items={list}
+    />
   );
 }
 
@@ -226,10 +227,10 @@ function moduleSummary(module) {
       "Live plot status",
       "Booked plots from Registration and Plot Management appear here automatically, together with buyer details.",
       [
-        insightCard("Available", available.length, "Plots open for booking"),
-        insightCard("Booked", booked.length, "Current bookings"),
-        insightCard("Sold / registered", sold.length, "Registration complete"),
-        insightCard("On hold", onHold.length, "Plots kept on hold"),
+        insightCard("Available", available, "Plots open for booking"),
+        insightCard("Booked", booked, "Current bookings"),
+        insightCard("Sold / registered", sold, "Registration complete"),
+        insightCard("On hold", onHold, "Plots kept on hold"),
       ],
       rows,
     );
@@ -245,12 +246,12 @@ function moduleSummary(module) {
       [
         insightCard(
           "Available to book",
-          available.length,
+          available,
           "Open plot bookings",
         ),
-        insightCard("Booked", booked.length, "Buyer bookings"),
-        insightCard("Registered", registered.length, "Completed registrations"),
-        insightCard("On hold", hold.length, "Booking on hold"),
+        insightCard("Booked", booked, "Buyer bookings"),
+        insightCard("Registered", registered, "Completed registrations"),
+        insightCard("On hold", hold, "Booking on hold"),
       ],
     );
   }
@@ -263,16 +264,16 @@ function moduleSummary(module) {
       [
         insightCard(
           "Binary system",
-          binary.length,
+          binary,
           "Promoters on binary setup",
         ),
-        insightCard("Manual", manual.length, "Manual promoter setup"),
+        insightCard("Manual", manual, "Manual promoter setup"),
         insightCard(
           "Active",
-          recordsWithStatus(records, ["active"]).length,
+          recordsWithStatus(records, ["active"]),
           "Working promoters",
         ),
-        insightCard("All promoter records", records.length, "Saved records"),
+        insightCard("All promoter records", records, "Saved records"),
       ],
     );
   }
@@ -342,22 +343,22 @@ function moduleSummary(module) {
       [
         insightCard(
           "Investment entries",
-          invested.length,
+          invested,
           formatMoney(totalAmount(invested)),
         ),
         insightCard(
           "Payments received",
-          received.length,
+          received,
           formatMoney(totalAmount(received)),
         ),
         insightCard(
           "Payments paid",
-          paid.length,
+          paid,
           formatMoney(totalAmount(paid)),
         ),
         insightCard(
           "All investor entries",
-          records.length,
+          records,
           "Administrator-managed",
         ),
       ],
@@ -371,20 +372,20 @@ function moduleSummary(module) {
       [
         insightCard(
           "Final registry",
-          records.filter((record) => record.status === "Registered").length,
+          records.filter((record) => record.status === "Registered"),
           "Documents completed",
         ),
         insightCard(
           "Booked plots",
-          plotRecords().filter((record) => normalizePlotStatus(plotData(record).status) === "Booked").length,
+          plotRecords().filter((record) => normalizePlotStatus(plotData(record).status) === "Booked"),
           "Plot numbers booked",
         ),
         insightCard(
           "Empty plots",
-          plotRecords().filter((record) => normalizePlotStatus(plotData(record).status) === "Available").length,
+          plotRecords().filter((record) => normalizePlotStatus(plotData(record).status) === "Available"),
           "Plot numbers open",
         ),
-        insightCard("All registry files", records.length, "Saved documents"),
+        insightCard("All registry files", records, "Saved documents"),
       ],
     );
   }
@@ -395,22 +396,22 @@ function moduleSummary(module) {
       [
         insightCard(
           "Present",
-          recordsWithStatus(records, ["present"]).length,
+          recordsWithStatus(records, ["present"]),
           "Marked present",
         ),
         insightCard(
           "Absent",
-          recordsWithStatus(records, ["absent"]).length,
+          recordsWithStatus(records, ["absent"]),
           "Marked absent",
         ),
         insightCard(
           "Leave",
-          recordsWithStatus(records, ["leave"]).length,
+          recordsWithStatus(records, ["leave"]),
           "On leave",
         ),
         insightCard(
           "Half day",
-          recordsWithStatus(records, ["half"]).length,
+          recordsWithStatus(records, ["half"]),
           "Half-day entries",
         ),
       ],
@@ -420,7 +421,7 @@ function moduleSummary(module) {
     const countFollowUpStatus = (status) =>
       records.filter(
         (record) => String(record.status || "").toLowerCase() === status,
-      ).length;
+      );
     return insightPanel(
       "Contact interest",
       "Call pending contacts and update whether they are interested, not interested, or need a later follow-up.",
@@ -448,37 +449,6 @@ function moduleSummary(module) {
       ],
     );
   }
-  if (module.id === "report") {
-    const investorRecords = state.records.filter(
-      (record) => record.module === "investor",
-    );
-    return insightPanel(
-      "Reporting controls",
-      "This administrator-only area keeps yearly financial, manual-rate, investor, and monthly-payment reporting in one place.",
-      [
-        insightCard(
-          "Financial-year reports",
-          recordsWithStatus(records, ["financial"]).length,
-          "Classified by year",
-        ),
-        insightCard(
-          "Manual rate reports",
-          recordsWithStatus(records, ["manual"]).length,
-          "Selected manually",
-        ),
-        insightCard(
-          "Investor records",
-          investorRecords.length,
-          "Investor-managed data",
-        ),
-        insightCard(
-          "Monthly investor payments",
-          recordsWithStatus(records, ["monthly"]).length,
-          "Payment / percentage reports",
-        ),
-      ],
-    );
-  }
   if (module.id === "accounts") {
     return insightPanel(
       "Accounts coverage",
@@ -486,22 +456,22 @@ function moduleSummary(module) {
       [
         insightCard(
           "Project funding",
-          recordsWithStatus(records, ["funding"]).length,
+          recordsWithStatus(records, ["funding"]),
           "Funding entries",
         ),
         insightCard(
           "Registration forms",
-          recordsWithStatus(records, ["registration"]).length,
+          recordsWithStatus(records, ["registration"]),
           "Form entries",
         ),
         insightCard(
           "Promoter payments",
-          recordsWithStatus(records, ["promoter"]).length,
+          recordsWithStatus(records, ["promoter"]),
           "Payment entries",
         ),
         insightCard(
           "Daybook entries",
-          recordsWithStatus(records, ["daybook"]).length,
+          recordsWithStatus(records, ["daybook"]),
           "Daybook totals",
         ),
       ],
@@ -512,20 +482,20 @@ function moduleSummary(module) {
       "Protected cheque alerts",
       "Every note created here is locked against deletion so cheque alerts remain visible.",
       [
-        insightCard("Protected notes", records.length, "Non-deletable"),
+        insightCard("Protected notes", records, "Non-deletable"),
         insightCard(
           "Cheque alerts",
-          recordsWithStatus(records, ["cheque"]).length,
+          recordsWithStatus(records, ["cheque"]),
           "Cheque-related notes",
         ),
         insightCard(
           "Due",
-          recordsWithStatus(records, ["due"]).length,
+          recordsWithStatus(records, ["due"]),
           "Action required",
         ),
         insightCard(
           "Returned",
-          recordsWithStatus(records, ["returned"]).length,
+          recordsWithStatus(records, ["returned"]),
           "Review urgently",
         ),
       ],

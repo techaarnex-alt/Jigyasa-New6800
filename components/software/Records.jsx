@@ -1,3 +1,5 @@
+import { PagedList } from "./Paged.jsx";
+import { IncomeReport } from "./IncomeReport.jsx";
 import { AccountSummary } from "./AccountSummary.jsx";
 import { operations } from "../../features/staff-operations/operations-schema.js";
 import { operationReports, importForm } from "./OperationsViews.jsx";
@@ -9,7 +11,7 @@ import {
   PartnerTransactions,
 } from "./PartnerPortal.jsx";
 import { ProjectStatus } from "./ProjectStatus.jsx";
-import { Expenses, ReportsPanel } from "./Reports.jsx";
+import { Expenses } from "./Reports.jsx";
 import { Registration } from "./Registration.jsx";
 import { PlotManagement } from "./PlotManagement.jsx";
 import { HrManagement, AttendanceManagement } from "./HumanResources.jsx";
@@ -54,7 +56,7 @@ function Module({ module }) {
   if (module.id === "investor") return <InvestorManagement />;
   if (module.id === "kisan") return <KisanManagement />;
   if (module.id === "admin") return <AdminPanel />;
-  if (module.id === "report") return <ReportsPanel />;
+  if (module.id === "report") return <IncomeReport />;
   const selected = state.records.find(
     (record) => record.id === state.selectedId && record.module === module.id,
   );
@@ -84,14 +86,6 @@ function Module({ module }) {
       </option>
     )),
   );
-  const reportTools =
-    module.id === "report" ? (
-      <button className="btn btn-soft" data-action="download">
-        Download CSV
-      </button>
-    ) : (
-      ""
-    );
   const newRecordButton = (
     <button className="btn btn-outline" data-action="new-record">
       New record
@@ -315,7 +309,6 @@ function Module({ module }) {
           <p className="hint">{asText(module.description)}</p>
         </div>
         <div className="action-row">
-          {staffChild(reportTools)}
           {staffChild(newRecordButton)}
         </div>
       </section>
@@ -340,7 +333,7 @@ function Module({ module }) {
               aria-label="Search saved records"
             />
           </div>
-          <div className="record-list">{staffChild(recordsList)}</div>
+          <PagedList className="record-list" label="records">{staffChild(recordsList)}</PagedList>
         </article>
       </section>
       {staffChild(summary)}

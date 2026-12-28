@@ -1,4 +1,5 @@
 // Registration > Receipt: the payments of one booking, with a printed receipt for each.
+import { showDate } from "./cellValue.jsx";
 import { useRef, useState } from "react";
 import { api, showNotice } from "./session.js";
 import { state } from "./state.js";
@@ -8,7 +9,6 @@ import { rupees } from "./emi.js";
 import { bookingPayments, printReceipt } from "./receipt.js";
 
 const today = () => new Date().toLocaleDateString("en-CA");
-const showDate = (iso) => String(iso || "").split("-").reverse().join("-");
 const modes = ["Cash", "UPI", "Cheque", "RTGS/NEFT"];
 
 async function send(id, action, body = {}) {

@@ -13,6 +13,8 @@ import {
 } from "./state.js";
 import { salesModulePrefix } from "./SalesCommissionViews.jsx";
 import { renderApp } from "./screens.jsx";
+import { leavePartner, partnerAccountUrl, showPartner, viewingPartner } from "./partnerView.js";
+import portalConfig from "../../features/sales-commission/partner-portal.json";
 
 function isAdmin() {
   return /admin/i.test(String(state.user?.role || ""));
@@ -35,12 +37,11 @@ function canUseModule(module) {
   const agent = state.user?.role === "Sales Agent";
   if (salesModuleIds.includes(module.id))
     return (
-      isAdmin() ||
+      (isAdmin() && !Object.keys(portalConfig.sections).some(section => module.id === salesModulePrefix + section)) ||
       (agent &&
-        [
-          salesModulePrefix + "overview",
-          salesModulePrefix + "reports",
-        ].includes(module.id))
+        (module.id === salesModulePrefix + "overview" ||
+          module.id === salesModulePrefix + "reports" && (state.user.permissions == null || state.user.permissions.includes("earnings")) ||
+          Object.keys(portalConfig.sections).some(section => module.id === salesModulePrefix + section && (state.user.permissions == null || state.user.permissions.includes(section)))))
     );
   if (agent) return false;
   if (isAdmin()) return true;
@@ -70,6 +71,8 @@ function requestedModuleFromUrl() {
 }
 
 function permittedModule(moduleId) {
+  // The password page belongs to whoever is signed in, not the partner on screen.
+  if (moduleId === "change-password" && viewingPartner()) return "dashboard";
   if (moduleId === "dashboard" || moduleId === "change-password")
     return moduleId;
   if (moduleId === "project-report")
@@ -108,13 +111,30 @@ function navigateTo(moduleId, { replace = false, selectedId = "" } = {}) {
 
 function syncNavigationFromUrl() {
   if (!state.user) return;
-  const activeModule = permittedModule(requestedModuleFromUrl());
-  if (state.active === activeModule) return;
+  const requested = requestedModuleFromUrl();
+  // Browser Back to an admin page closes the partner's account.
+  const left = viewingPartner() && permittedModule(requested) !== requested;
+  if (left) leavePartner();
+  const activeModule = permittedModule(requested);
+  if (state.active === activeModule && !left) return;
   state.active = activeModule;
   state.selectedId = "";
   state.search = "";
   state.projectStatusFormOpen = false;
   renderApp();
+}
+
+async function openPartnerAccount(id, api) {
+  if (!isAdmin()) return;
+  const data = await api(partnerAccountUrl(id));
+  if (!isAdmin()) return;
+  showPartner(data.agents[0], data.portal.permissions, state.active);
+  navigateTo("dashboard");
+  window.scrollTo(0, 0);
+}
+
+function closePartnerAccount() {
+  if (viewingPartner()) navigateTo(leavePartner());
 }
 
 function visibleModules() {
@@ -123,7 +143,6 @@ function visibleModules() {
   if (isAccount())
     return [
       "expenses",
-      "report",
       "registration",
       "daybook",
       "account-summary",
@@ -144,12 +163,16 @@ function visibleModules() {
 }
 
 function navigationItems() {
+  if (state.user?.role === "Sales Agent") return visibleModules().filter(module => !["sales-commission-overview", "sales-commission-reports"].includes(module.id)).map(module => ({ type: "module", module }));
   const partnerManagedModuleIds = new Set([
     "franchise-partners",
     "franchise-partner-accounts",
     "franchise-partner-transactions",
   ]);
   const dashboardHiddenModuleIds = new Set(["promoter", "booking-cancellation"]);
+  // Accounts Summary > Dues works this out by itself; the page stays only for entries typed in earlier.
+  if (!state.records.some((record) => record.module === "pending-balance-report"))
+    dashboardHiddenModuleIds.add("pending-balance-report");
   const hiddenManagedModuleIds = isAccount()
     ? new Set(["franchise-partners", "franchise-partner-transactions"])
     : partnerManagedModuleIds;
@@ -213,4 +236,6 @@ export {
   requestedModuleFromUrl,
   navigateTo,
   syncNavigationFromUrl,
+  openPartnerAccount,
+  closePartnerAccount,
 };

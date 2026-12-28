@@ -4,7 +4,7 @@ import { state, modules } from "./state.js";
 import { ProofButton } from "./UpiProof.jsx";
 
 const notesPattern = /^([A-Z_]+:{1,2})(\{[\s\S]*\})$/;
-const fixed = /^(entity|registrationId|commissionSource|siteAddress|partner|partnerName|partnerCommission)$|Proof$|password/i;
+const fixed = /^(entity|registrationId|commissionSource|siteAddress|partner|partnerName|partnerCommission|plcAmount|totalPrice)$|Proof$|password/i;
 const proofs = [["upiProof", "UPI proof"], ["chequeProof", "Cheque photo"], ["bankProof", "Transfer receipt"]];
 const pageSize = 15;
 

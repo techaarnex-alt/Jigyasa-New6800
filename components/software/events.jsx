@@ -1,4 +1,6 @@
-import { syncNavigationFromUrl, navigateTo } from "./navigation.js";
+import { plotChosenEvent } from "./BookingPrice.jsx";
+import { syncNavigationFromUrl, navigateTo, openPartnerAccount, closePartnerAccount } from "./navigation.js";
+import { erpFetch } from "../../features/local-storage/transport.js";
 import { state, modules } from "./state.js";
 import { renderApp, loadDashboard } from "./screens.jsx";
 import { openAmountEditor } from "./amountEditing.js";
@@ -27,7 +29,7 @@ import {
   downloadLekhPatr,
   markAttendanceFromLocation,
   toggleKeep,
-  downloadCsv,
+  downloadTable,
   logout,
   updatePartnerTransaction,
 } from "./recordActions.js";
@@ -51,7 +53,6 @@ import {
 import { downloadPartnerTransactionPdf } from "./PartnerPortal.jsx";
 import { downloadKisanPdf } from "./LandManagement.jsx";
 import { daybookData } from "./Daybook.jsx";
-import { printProjectBlockIncomeReport } from "./Reports.jsx";
 import { plotData } from "./Plots.jsx";
 import { updateRegistrationPicker } from "./registrationControls.jsx";
 
@@ -148,7 +149,7 @@ function attachEvents(signal) {
         button.disabled = true;
         button.textContent = "Creating account…";
         try {
-          const response = await fetch("/api/setup", {
+          const response = await erpFetch("/api/setup", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
@@ -180,7 +181,7 @@ function attachEvents(signal) {
         try {
           const payload = Object.fromEntries(new FormData(form));
           state.loginRole = payload.accessType || "Administrator";
-          const result = await fetch("/api/login", {
+          const result = await erpFetch("/api/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
@@ -468,6 +469,7 @@ function attachEvents(signal) {
             .forEach((button) =>
               button.classList.toggle("selected", button === plotButton),
             );
+          form.dispatchEvent(new Event(plotChosenEvent));
         }
         return;
       }
@@ -691,16 +693,6 @@ function attachEvents(signal) {
           state.adminTool = "";
           renderApp();
         }
-        if (type === "report-tool") {
-          state.reportTool = action.dataset.tool || "";
-          renderApp();
-        }
-        if (type === "report-home") {
-          state.reportTool = "";
-          renderApp();
-        }
-        if (type === "print-project-block-income")
-          await printProjectBlockIncomeReport();
         if (type === "investor-view") {
           state.investorView = action.dataset.view || "investor-profile";
           state.selectedId = "";
@@ -808,7 +800,16 @@ function attachEvents(signal) {
         }
         if (type === "delete-partner") await deleteRecord(state.selectedId);
         if (type === "delete-plot-entity") await deleteRecord(state.selectedId);
-        if (type === "download") downloadCsv();
+        if (type === "download") downloadTable(action);
+        if (type === "open-partner-account") {
+          action.disabled = true;
+          try {
+            await openPartnerAccount(action.dataset.id, api);
+          } finally {
+            action.disabled = false;
+          }
+        }
+        if (type === "close-partner-account") closePartnerAccount();
         if (type === "logout") await logout();
       } catch (error) {
         showNotice(error.message, "error");
@@ -861,8 +862,8 @@ function attachEvents(signal) {
         refreshPlotBlockOptions(event.target.value);
       if (event.target.matches("[data-registration-project]")) {
         const form = event.target.closest("form");
-        updateRegistrationPicker(form, event.target.value, null);
         form.querySelector('[name="plotNumber"]').value = "";
+        updateRegistrationPicker(form, event.target.value, null);
       }
       if (event.target.matches("[data-registration-block]")) {
         const form = event.target.closest("form"),

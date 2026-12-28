@@ -1,0 +1,38 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Jigyasa Partner Business Portal", "version": "1.0.0", "description": "Extensions to the existing sales and commission API. Associate and sales partner refer to the same account. Monetary responses use integer paise; form amount inputs use decimal INR strings. Authentication uses the ERP's existing opaque bearer sessions." },
+  "paths": {
+    "/api/sales-commission": {
+      "get": {
+        "summary": "Load authorized partner workspace",
+        "description": "Admin receives partner controls, legacy accounts and all requests. Partners receive their own CRM records, assigned inventory, authorized financial records, safe descendant team summaries and reminders. No document bytes are returned here.",
+        "security": [{ "session": [] }],
+        "responses": { "200": { "description": "Workspace; portal contains permissions, profile, manager, inventory, customers, rows, team, teamBusiness and read notification IDs.", "content": { "application/json": { "schema": { "type": "object", "properties": { "portal": { "type": "object" }, "agents": { "type": "array", "items": { "type": "object" } }, "assignments": { "type": "array", "items": { "type": "object" } }, "payments": { "type": "array", "items": { "type": "object" } } } } } } }, "401": { "description": "Session expired" }, "403": { "description": "Inactive or unauthorized account" } }
+      },
+      "post": {
+        "summary": "Save a partner record or perform an authorized workflow action",
+        "security": [{ "session": [] }],
+        "description": "portal-save: section, id (optional), form fields, agentId (admin only). Editable leads and visits; other partner requests become immutable after submission. Admin-only sections: targets, resources, notifications. portal-control: administrator sets agentId, permissions[], projects[], sponsorId, kyc and level. portal-review: administrator sets id, status, response and bookingId for Registered booking requests; an existing matching registration assigned to the same partner is mandatory. portal-file: authenticated download by row id; returns file.name, file.type and file.data (base64). portal-read: mark visible announcement or generated reminder read. portal-photo: update own profile photograph using file. portal-upgrade: administrator enables an existing Partner username on this portal and revokes that account's sessions. Existing commission approval/payment actions are unchanged and remain admin-only.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Action" }, "examples": {
+          "lead": { "value": { "action": "portal-save", "section": "leads", "name": "Customer name", "mobile": "9876543210", "project": "Assigned project", "status": "New Lead", "budget": "1000000.00", "due": "2027-01-05T10:30", "notes": "Requested a site visit" } },
+          "permissions": { "value": { "action": "portal-control", "agentId": "SA-00001", "permissions": ["projects", "leads", "visits", "profile"], "projects": ["Assigned project"], "sponsorId": "", "kyc": "Pending", "level": "Sales Partner" } }
+        } } } },
+        "responses": { "200": { "description": "Action completed; download returns file, save returns id" }, "400": { "description": "Invalid fields, document, stage or registration link" }, "401": { "description": "Session expired" }, "403": { "description": "Module or administrator permission required" }, "404": { "description": "Record unavailable to this account" }, "409": { "description": "Duplicate lead, unavailable plot, duplicate request or sponsor cycle" }, "413": { "description": "Request body exceeds 3 MB" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "session": { "type": "http", "scheme": "bearer", "description": "Existing ERP session token, returned by /api/login" } },
+    "schemas": {
+      "File": { "type": "object", "required": ["name", "type", "data"], "properties": { "name": { "type": "string", "maxLength": 160 }, "type": { "type": "string", "enum": ["application/pdf", "image/jpeg", "image/png"] }, "data": { "type": "string", "format": "byte", "maxLength": 2800000, "description": "Base64 content, maximum decoded size 2 MB. Format signatures are validated." } } },
+      "Action": { "type": "object", "required": ["action"], "additionalProperties": true, "properties": {
+        "action": { "type": "string", "enum": ["portal-save", "portal-control", "portal-review", "portal-file", "portal-read", "portal-photo", "portal-upgrade"] },
+        "section": { "type": "string", "enum": ["leads", "visits", "bookings", "support", "documents", "resources", "notifications", "targets"] },
+        "id": { "type": "string" }, "agentId": { "type": "string" }, "username": { "type": "string" }, "status": { "type": "string" }, "response": { "type": "string", "maxLength": 2000 },
+        "permissions": { "type": "array", "items": { "type": "string", "enum": ["projects", "leads", "followups", "visits", "customers", "bookings", "sales", "emi", "earnings", "team", "wallet", "targets", "resources", "documents", "notifications", "support", "profile"] } },
+        "projects": { "type": "array", "items": { "type": "string" } }, "sponsorId": { "type": "string" }, "kyc": { "type": "string", "enum": ["Pending", "Verified", "Rejected"] }, "level": { "type": "string", "maxLength": 60 },
+        "file": { "$ref": "#/components/schemas/File" }
+      } }
+    }
+  }
+}

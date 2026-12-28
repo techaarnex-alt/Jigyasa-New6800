@@ -1,3 +1,6 @@
+import { PagedTable } from "./Paged.jsx";
+import { NumberCard } from "./NumberCard.jsx";
+import { showDate } from "./cellValue.jsx";
 import { state } from "./state.js";
 import {
   asText,
@@ -249,18 +252,9 @@ function HrProfile() {
           record salary or other employee payments in the ledger.
         </p>
         <div className="insight-grid">
-          <article className="insight-card">
-            <div className="insight-label">Employees</div>
-            <div className="insight-value">{staffChild(employees.length)}</div>
-            <div className="insight-note">Saved staff profiles</div>
-          </article>
-          <article className="insight-card">
-            <div className="insight-label">Monthly salary</div>
-            <div className="insight-value">
-              {staffChild(formatMoney(payroll))}
-            </div>
-            <div className="insight-note">Current saved salaries</div>
-          </article>
+          <NumberCard variant="insight" label="Employees" value={employees.length} note="Saved staff profiles" items={employees} />
+          <NumberCard variant="insight" label="Monthly salary" value={formatMoney(payroll)} note="Current saved salaries"
+            items={employees.map((record) => ({ record, value: formatMoney(moneyValue(hrData(record).salary)) }))} />
         </div>
       </div>
       <div className="plot-action-grid">
@@ -306,7 +300,7 @@ function EmployeeDirectory() {
           <td>{asText(data.mobile || "—")}</td>
           <td>{asText(data.designation || "—")}</td>
           <td>{staffChild(formatMoney(moneyValue(data.salary)))}</td>
-          <td>{asText(data.dateOfJoining || "—")}</td>
+          <td>{asText(showDate(data.dateOfJoining) || "—")}</td>
           <td>
             <button
               className="btn btn-soft btn-small"
@@ -337,7 +331,7 @@ function EmployeeDirectory() {
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -360,7 +354,7 @@ function EmployeeDirectory() {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -385,7 +379,7 @@ function EmployeeLedger() {
           <td>{staffChild(formatMoney(moneyValue(data.amount)))}</td>
           <td>{asText(data.paymentType)}</td>
           <td>{asText(data.description || "—")}</td>
-          <td>{asText(data.date)}</td>
+          <td>{asText(showDate(data.date))}</td>
           <td>
             <button type="button" className="btn btn-outline btn-small" data-action="edit-ledger-amount"
               data-form="employeeLedgerForm" data-id={asText(record.id)}>Edit amount</button>
@@ -451,7 +445,7 @@ function EmployeeLedger() {
       </form>
       <div className="panel-body">
         <div className="plot-table-wrap">
-          <table className="plot-table">
+          <PagedTable className="plot-table">
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -474,7 +468,7 @@ function EmployeeLedger() {
                 ),
               )}
             </tbody>
-          </table>
+          </PagedTable>
         </div>
       </div>
     </section>
@@ -692,7 +686,7 @@ function AttendanceManagement() {
         </div>
         <div className="panel-body">
           <div className="plot-table-wrap">
-            <table className="plot-table">
+            <PagedTable className="plot-table">
               <thead>
                 <tr>
                   <th>S. No.</th>
@@ -713,7 +707,7 @@ function AttendanceManagement() {
                   ),
                 )}
               </tbody>
-            </table>
+            </PagedTable>
           </div>
         </div>
       </section>

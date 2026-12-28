@@ -1,3 +1,5 @@
+import { openPartnerAccount } from "./navigation.js";
+import { NumberCard } from "./NumberCard.jsx";
 import {
   asText,
   staffAttributes,
@@ -25,6 +27,9 @@ import {
 } from "../../features/sales-commission/exports.js";
 
 import AssociatePlotGraphs from "./AssociatePlotGraphs.jsx";
+import { cellValue, showDate, showDateTime, ShortId } from "./cellValue.jsx";
+import { OpenPartnerButton } from "./OpenPartnerButton.jsx";
+import portalConfig from "../../features/sales-commission/partner-portal.json";
 
 export const salesSections = {
   overview: "Overview",
@@ -37,6 +42,8 @@ export const salesSections = {
   accounts: "Partner Account Management",
   reports: "Sales & Commission Reports",
   settings: "Commission Settings",
+  ...portalConfig.sections,
+  "portal-control": "Partner Portal Controls",
 };
 
 export const salesModulePrefix = "sales-commission-";
@@ -200,7 +207,7 @@ const form = (action, fields, label, id = "") => (
 const value = (amount, divisor = 100) =>
   amount == null ? "" : String(amount / divisor);
 
-const dateDisplay = (value) => (value ? value.slice(0, 10) : "—");
+const dateDisplay = (value) => showDate(value) || "—";
 
 const dateTime = (value) =>
   value && Number.isFinite(Date.parse(value))
@@ -217,6 +224,48 @@ const agentOptions = (agents, empty = "Select partner") => [
 ];
 
 const cell = (display, sort = "") => ({ display, sort });
+
+const actionColumn = (column) => column === "Actions";
+
+// The change history stores raw values; show them the way staff read them.
+const amountKeys = /^(amount|budget|bookingAmount|discount|incentive|price|refund)$/;
+const rateKeys = /^(rate|defaultRate|override)$/;
+const hiddenKeys = /(^id|Id|Key|At|^at|^by|^section|^requestId|^file.*|^history|^source)$/;
+function changeSummary(changes) {
+  if (!changes) return "—";
+  const words = (key) => {
+    const text = key.replace(/([A-Z])/g, " $1").toLowerCase();
+    return text[0].toUpperCase() + text.slice(1);
+  };
+  const show = (key, value) => {
+    if (typeof value === "boolean") return value ? "Yes" : "No";
+    if (typeof value === "number" && amountKeys.test(key)) return money(value);
+    if (typeof value === "number" && rateKeys.test(key)) return percent(value);
+    if (key === "policy") return policies.find(([id]) => id === value)?.[1] || value;
+    if (Array.isArray(value)) return value.length > 3 ? value.length + " selected" : value.join(", ");
+    if (typeof value === "object")
+      return Object.entries(value).map(([name, rate]) => name + " " + (typeof rate === "number" ? percent(rate) : rate)).join(", ");
+    return cellValue(String(value));
+  };
+  const lines = Object.entries(changes).filter(
+    ([key, value]) =>
+      !hiddenKeys.test(key) &&
+      value != null &&
+      value !== "" &&
+      !(typeof value === "object" && !Object.keys(value).length),
+  );
+  if (!lines.length) return "—";
+  return (
+    <dl className="cell-changes">
+      {lines.map(([key, value]) => (
+        <div key={key}>
+          <dt>{words(key)}</dt>
+          <dd>{key === "approval" ? "Approved" : show(key, value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 function tables(state) {
   return (key, title, columns, original) => {
@@ -272,6 +321,7 @@ function tables(state) {
       columns.map((column, index) => (
         <th
           scope="col"
+          className={actionColumn(column) ? "cell-actions" : undefined}
           {...staffAttributes(
             table.sort === index
               ? `aria-sort="${table.reverse ? "descending" : "ascending"}"`
@@ -297,9 +347,15 @@ function tables(state) {
           <tr>
             {staffChild(
               staffList(
-                row.map((value) => (
-                  <td>{staffChild(value?.display ?? esc(value))}</td>
-                )),
+                row.map((value, index) =>
+                  actionColumn(columns[index]) ? (
+                    <td className="cell-actions" data-label={columns[index]}>
+                      <div>{staffChild(value?.display ?? "")}</div>
+                    </td>
+                  ) : (
+                    <td data-label={columns[index]}>{value?.display != null ? staffChild(value.display) : (cellValue(asText(value)) || "—")}</td>
+                  ),
+                ),
               ),
             )}
           </tr>
@@ -311,7 +367,7 @@ function tables(state) {
         toolbar,
         <>
           <div className="plot-table-wrap">
-            <table className="plot-table">
+            <table className="plot-table stack-table">
               <thead>
                 <tr>{staffChild(headers)}</tr>
               </thead>
@@ -331,7 +387,8 @@ function tables(state) {
           <div className="sales-pagination">
             <span>
               {staffChild(rows.length)}
-              {" record(s) · Page "}
+              {rows.length === 1 ? " record" : " records"}
+              {" · Page "}
               {staffChild(table.page + 1)}
               {" of "}
               {staffChild(pages)}
@@ -375,31 +432,54 @@ const topAgent = (sales) =>
 function cards(entries) {
   return (
     <div className="insight-grid sales-metrics">
-      {staffChild(
-        staffList(
-          entries.map(([label, value]) => (
-            <article className="insight-card">
-              <div className="insight-label">{asText(label)}</div>
-              <div className="insight-value">{asText(value)}</div>
-            </article>
-          )),
-        ),
-      )}
+      {entries.map(([label, value, items]) => (
+        <NumberCard key={label} variant="insight" label={label} value={value} items={items} />
+      ))}
     </div>
   );
 }
 
-function performance(totals) {
+// The sales behind a figure, each with its own part of it.
+const saleItems = (sales, field) =>
+  sales.map((sale) => ({
+    key: sale.id || sale.key,
+    title: [sale.project, sale.block && `Block ${sale.block}`, sale.plotNumber && `Plot ${sale.plotNumber}`].filter(Boolean).join(" / "),
+    info: [sale.agentName || "No partner assigned", sale.customer],
+    value: field ? money(sale[field]) : "",
+    status: sale.status,
+    date: showDate(sale.soldDate || sale.bookedDate),
+  }));
+
+// Picks the same sales that summarize() adds up.
+export function salesBehind(sales) {
+  const live = sales.filter((sale) => sale.status !== "Cancelled");
+  const sold = live.filter((sale) => sale.saleStatus === "Sold");
+  const having = (list, field) => saleItems(list.filter((sale) => sale[field]), field);
+  return {
+    totalBooked: saleItems(live.filter((sale) => sale.bookedDate || sale.saleStatus === "Booked")),
+    sold: saleItems(sold),
+    cancelled: saleItems(sales.filter((sale) => sale.status === "Cancelled")),
+    revenue: having(sold, "net"),
+    received: having(live, "received"),
+    generated: having(live.filter((sale) => sale.status !== "Rejected"), "earned"),
+    paid: having(sales, "paid"),
+    pending: having(sales, "pending"),
+    recovery: having(sales, "recovery"),
+  };
+}
+
+function performance(totals, sales) {
+  const list = salesBehind(sales);
   return cards([
-    ["Total plots booked", totals.totalBooked],
-    ["Plots sold", totals.sold],
-    ["Cancelled bookings", totals.cancelled],
-    ["Sales revenue", money(totals.revenue)],
-    ["Payments received", money(totals.received)],
-    ["Commission earned", money(totals.generated)],
-    ["Commission paid", money(totals.paid)],
-    ["Pending commission", money(totals.pending)],
-    ["Recoverable commission", money(totals.recovery)],
+    ["Total plots booked", totals.totalBooked, list.totalBooked],
+    ["Plots sold", totals.sold, list.sold],
+    ["Cancelled bookings", totals.cancelled, list.cancelled],
+    ["Sales revenue", money(totals.revenue), list.revenue],
+    ["Payments received", money(totals.received), list.received],
+    ["Commission earned", money(totals.generated), list.generated],
+    ["Commission paid", money(totals.paid), list.paid],
+    ["Pending commission", money(totals.pending), list.pending],
+    ["Recoverable commission", money(totals.recovery), list.recovery],
   ]);
 }
 
@@ -595,6 +675,7 @@ export function mountSalesCommission(
         "Discount",
         "Refunds",
         "Sale value",
+        "Development charges",
         "Received",
         "Outstanding",
         "Rate",
@@ -603,7 +684,7 @@ export function mountSalesCommission(
         "Pending",
         "Sale status",
         "Commission status",
-        ...(actions ? ["Action"] : []),
+        ...(actions ? ["Actions"] : []),
       ],
       sales.map((sale) => [
         sale.agentName + " (" + sale.agentId + ")",
@@ -618,6 +699,7 @@ export function mountSalesCommission(
         monetaryCell(sale.discount),
         monetaryCell(sale.refund),
         monetaryCell(sale.net),
+        monetaryCell(sale.developmentCharges || 0),
         monetaryCell(sale.received),
         monetaryCell(sale.outstanding),
         percentageCell(sale.rate),
@@ -681,7 +763,6 @@ export function mountSalesCommission(
       "Login accounts",
       [
         "Partner",
-        "Partner ID",
         "Login ID",
         "Created",
         "Last login",
@@ -689,8 +770,7 @@ export function mountSalesCommission(
         "Actions",
       ],
       state.data.agents.map((agent) => [
-        agent.name,
-        agent.id,
+        agent.name + " (" + agent.id + ")",
         agent.username,
         dateDisplay(agent.accountCreated),
         dateTime(agent.lastLogin),
@@ -700,10 +780,11 @@ export function mountSalesCommission(
         ),
         cell(
           staffList([
-            control("Copy Login ID", "copy-login", agent.id),
-            control("View Password", "view-password", agent.id),
+            <OpenPartnerButton id={agent.id} name={agent.name} />,
+            control("Copy login ID", "copy-login", agent.id),
+            control("View password", "view-password", agent.id),
             control("Temporary password", "temp", agent.id),
-            control("Reset Password", "reset", agent.id),
+            control("Reset password", "reset", agent.id),
             control(
               agent.active ? "Deactivate" : "Activate",
               "active",
@@ -764,7 +845,7 @@ export function mountSalesCommission(
       ["Mobile", agent.mobile],
       ["Email", agent.email],
       ["Address", agent.address],
-      ["Joined", agent.joined],
+      ["Joined", showDate(agent.joined)],
       ["Designation", agent.designation],
       ["Login ID", agent.username],
       ["Account created", dateDisplay(agent.accountCreated)],
@@ -789,7 +870,7 @@ export function mountSalesCommission(
         </dl>,
       ),
       filterForm(state.profileFilters, []),
-      performance(summary),
+      performance(summary, filtered.sales),
       chart(filtered.sales, state.month),
       table(
         "project-profile",
@@ -1267,27 +1348,40 @@ export function mountSalesCommission(
           })),
       ];
       const total = summarize(visibleSales),
-        monthly = summarize(
-          filterSales(
-            { ...data, assignments: visibleSales },
-            { period: "month" },
-          ).sales,
-        ),
-        top = topAgent(data.assignments);
+        monthSales = filterSales(
+          { ...data, assignments: visibleSales },
+          { period: "month" },
+        ).sales,
+        monthly = summarize(monthSales),
+        top = topAgent(data.assignments),
+        list = salesBehind(visibleSales);
+      const partnerItems = (agents) =>
+        agents.map((agent) => ({
+          key: agent.id,
+          title: agent.name,
+          info: [agent.id, agent.mobile],
+          status: agent.active ? "Active" : "Inactive",
+          open: () => openPartnerAccount(agent.id, api).catch((error) => notify(error.message, "error")),
+        }));
       content = staffList([
         cards([
-          ["Total sales partners", data.agents.length],
+          ["Total sales partners", data.agents.length, partnerItems(data.agents)],
           [
             "Active sales partners",
             data.agents.filter((agent) => agent.active).length,
+            partnerItems(data.agents.filter((agent) => agent.active)),
           ],
-          ["Total plots sold", total.sold],
-          ["Total sales revenue", money(total.revenue)],
-          ["Commission generated", money(total.generated)],
-          ["Commission paid", money(total.paid)],
-          ["Pending commission", money(total.pending)],
-          ["Monthly sales", money(monthly.revenue)],
-          ["Top performing partner", top?.label || "—"],
+          ["Total plots sold", total.sold, list.sold],
+          ["Total sales revenue", money(total.revenue), list.revenue],
+          ["Commission generated", money(total.generated), list.generated],
+          ["Commission paid", money(total.paid), list.paid],
+          ["Pending commission", money(total.pending), list.pending],
+          ["Monthly sales", money(monthly.revenue), salesBehind(monthSales).revenue],
+          [
+            "Top performing partner",
+            top?.label || "—",
+            partnerItems(data.agents.filter((agent) => top?.label === agent.name + " (" + agent.id + ")")),
+          ],
         ]),
         <AssociatePlotGraphs
           agents={data.agents}
@@ -1305,6 +1399,7 @@ export function mountSalesCommission(
       content = agent
         ? staffList([
             control("All partners", "agents-back"),
+            <OpenPartnerButton id={agent.id} name={agent.name} />,
             taskTable(data.tasks.filter((task) => task.agentId === agent.id)),
             agentProfile(agent),
             panel(
@@ -1341,6 +1436,7 @@ export function mountSalesCommission(
               ),
               cell(
                 staffList([
+                  <OpenPartnerButton id={item.id} name={item.name} />,
                   control("View / Edit", "profile", item.id),
                   control("Account", "account", item.id),
                   control(
@@ -1380,20 +1476,11 @@ export function mountSalesCommission(
           "create-agent",
           staffList([
             profileFields(null, data.settings),
-            field(
-              "Login ID",
-              "username",
-              "",
-              "text",
-              'maxlength=80 placeholder="Leave blank to use the partner ID"',
-            ),
-            field(
-              "Temporary password",
-              "password",
-              "",
-              "password",
-              'minlength=8 maxlength=128 autocomplete="new-password" placeholder="Leave blank to generate"',
-            ),
+            <p className="hint">
+              Login ID is generated from the first and last name initials and
+              the last 4 mobile digits (for example, Shivam Yadav: SY5604).
+              The initial password is the full 10-digit mobile number.
+            </p>,
           ]),
           "Create partner",
         ),
@@ -1419,13 +1506,17 @@ export function mountSalesCommission(
           "Commission audit history",
           ["Date", "Action", "Administrator", "Record", "Details"],
           data.audit.map((item) => [
-            item.at.replace("T", " ").slice(0, 19),
+            cell(showDateTime(item.at), item.at),
             item.action.replace(/^(Agent|Associate) (created|edited)$/, "Partner $2"),
             item.by,
-            (item.entity === "agent" ? "partner" : item.entity) +
-              " · " +
-              item.entityId,
-            item.after ? JSON.stringify(item.after) : "—",
+            cell(
+              <>
+                {{ agent: "Partner", "partner-portal": "Partner portal", assignment: "Sale", payment: "Payment", task: "Task", settings: "Settings" }[item.entity] || item.entity}
+                {item.entityId && item.entityId !== "global" && <small className="cell-sub"><ShortId id={item.entityId} /></small>}
+              </>,
+              item.entity + " " + item.entityId,
+            ),
+            cell(changeSummary(item.after), item.after ? JSON.stringify(item.after) : ""),
           ]),
         ),
       ]);

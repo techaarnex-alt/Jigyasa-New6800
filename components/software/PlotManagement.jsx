@@ -1,9 +1,12 @@
+import { useState } from "react";
+import { byPlotNumber, PlotCard, plotCardStatuses, PlotLegend } from "./PlotCards.jsx";
 import {
   plotProjects,
   plotData,
   plotRecords,
   plotBlocks,
   normalizePlotStatus,
+  plotArea,
   plotTip,
   plcAmountText,
   emptyPlotList,
@@ -31,159 +34,121 @@ import { state } from "./state.js";
 import { StaffLayout } from "./Layout.jsx";
 import { renderApp } from "./screens.jsx";
 
+const plcOf = (data) => {
+  const { plcPercent, plcAmount } = plotFinancials(data);
+  return { plcPercent, plcAmount };
+};
+
+// Every plot as a card, grouped by project and block. Clicking a card opens the plot for editing.
 function Pictorial() {
-  const projects = plotProjects();
-  const projectNames = projects.map(
-    (record) => plotData(record).name || record.title,
-  );
-  const orphanProjects = [
-    ...new Set(
-      plotRecords()
-        .map((record) => plotData(record).project)
-        .filter((name) => name && !projectNames.includes(name)),
-    ),
+  const [status, setStatus] = useState("");
+  const [chosen, setChosen] = useState("");
+  const plots = plotRecords().map((record) => {
+    const data = plotData(record);
+    return { ...data, id: record.id, block: data.block || "", status: normalizePlotStatus(data.status), ...plcOf(data), area: plotArea(data), tip: plotTip(data) };
+  });
+  const names = [
+    ...new Set([
+      ...plotProjects().map((record) => plotData(record).name || record.title),
+      ...plots.map((plot) => plot.project).filter(Boolean),
+    ]),
   ];
-  const names = [...projectNames, ...orphanProjects];
-  const maps = staffList(
-    names.map((project) => {
-      const projectPlots = plotRecords().filter((record) => plotData(record).project === project);
-      const savedBlocks = plotBlocks(project).map(
-        (record) => plotData(record).name || record.title,
-      );
-      const plotBlockNames = projectPlots.map((record) => plotData(record).block || "");
-      const blocks = [...new Set([...savedBlocks, ...plotBlockNames])];
-      if (!blocks.length) blocks.push("");
-      return (
-        <article className="plot-map-project">
-          <div className="plot-map-project-head">
-            <div>
-              <h2>{asText(project)}</h2>
-              <div className="hint">
-                {staffChild(projectPlots.length)}
-                {" plot"}
-                {projectPlots.length === 1 ? "" : "s"}
-                {" in inventory"}
-              </div>
-            </div>
-            <button
-              className="btn btn-soft btn-small"
-              data-action="plot-view"
-              data-view="add-block"
-              data-project={asText(project)}
-            >
-              Add block
-            </button>
-          </div>
-          <div className="plot-map-blocks">
-            {staffList(
-              blocks.map((block) => {
-                const plots = projectPlots
-                  .filter((record) => (plotData(record).block || "") === block)
-                  .sort((a, b) =>
-                    String(plotData(a).number).localeCompare(
-                      String(plotData(b).number),
-                      undefined,
-                      { numeric: true },
-                    ),
-                  );
-                return (
-                  <section className="plot-map-block">
-                    <strong>{asText(block || "Plots without a block")}</strong>
-                    <button
-                      className="btn btn-gold btn-small mb-[10px]!"
-                      data-action="plot-view"
-                      data-view="add-plot"
-                      data-project={asText(project)}
-                      data-block={asText(block)}
-                    >
-                      Add plot
-                    </button>
-                    <div className="plot-cells">
-                      {staffChild(
-                        plots.length ? (
-                          staffList(
-                            plots.map((record) => {
-                              const data = plotData(record);
-                              const status = normalizePlotStatus(
-                                data.status,
-                              ).toLowerCase();
-                              return (
-                                <button
-                                  className={
-                                    "plot-cell " + staffText(status)
-                                  }
-                                  data-plot-tip={plotTip(data)}
-                                  aria-label={plotTip(data)}
-                                  data-action="plot-edit"
-                                  data-id={asText(record.id)}
-                                  data-entity="plot"
-                                >
-                                  {asText(data.number)}
-                                </button>
-                              );
-                            }),
-                          )
-                        ) : (
-                          <span className="plot-empty-block">
-                            No plots added
-                          </span>
-                        ),
-                      )}
-                    </div>
-                  </section>
-                );
-              }),
-            )}
-          </div>
-        </article>
-      );
-    }),
-  );
+  if (!names.length)
+    return emptyPlotList("Add a project to start the pictorial plot view.", "add-project", "Add project");
+  const project = names.includes(chosen) ? chosen : "";
+  const inProject = plots.filter((plot) => !project || plot.project === project);
+  const counts = {};
+  for (const plot of inProject) counts[plot.status] = (counts[plot.status] || 0) + 1;
   return (
-    <section className="plot-map">
-      {staffChild(
-        maps ||
-          emptyPlotList(
-            "Add a project to start the pictorial plot view.",
-            "add-project",
-            "Add project",
-          ),
-      )}
-      <div className="plot-legend">
-        <span>
-          <i className="available" />
-          Available
-        </span>
-        <span>
-          <i className="booked" />
-          Booked
-        </span>
-        <span>
-          <i className="sold" />
-          Sold
-        </span>
-        <span>
-          <i className="hold" />
-          Hold
-        </span>
-        <span>
-          <i className="free" />
-          Free
-        </span>
-        <span>
-          <i className="cancelled" />
-          Cancelled
-        </span>
+    <section className="panel plot-inventory">
+      <div className="panel-head">
+        <h2>Live plot inventory</h2>
+        <div className="plot-inventory-filters">
+          <select aria-label="Project" value={project} onChange={(event) => setChosen(event.target.value)}>
+            <option value="">All projects</option>
+            {names.map((name) => <option key={name}>{name}</option>)}
+          </select>
+          <select aria-label="Plot status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="">All statuses</option>
+            {plotCardStatuses.map((name) => <option key={name}>{name}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="panel-body">
+        <PlotLegend counts={counts} />
+        {names.filter((name) => !project || name === project).map((name) => {
+          const own = plots.filter((plot) => plot.project === name);
+          const blocks = [
+            ...new Set([
+              ...plotBlocks(name).map((record) => plotData(record).name || record.title),
+              ...own.map((plot) => plot.block),
+            ]),
+          ];
+          if (!blocks.length) blocks.push("");
+          return (
+            <section className="plot-inventory-project" key={name}>
+              <div className="plot-inventory-head">
+                <div>
+                  <h3>{name}</h3>
+                  <span className="hint">{own.length} {own.length === 1 ? "plot" : "plots"}</span>
+                </div>
+                <button type="button" className="btn btn-soft btn-small" data-action="plot-view" data-view="add-block" data-project={name}>
+                  Add block
+                </button>
+              </div>
+              {blocks.map((block) => {
+                const shown = own
+                  .filter((plot) => plot.block === block && (!status || plot.status === status))
+                  .sort(byPlotNumber);
+                return (
+                  <div className="plot-inventory-block" key={block}>
+                    <div className="plot-inventory-head">
+                      <strong>{!block ? "Plots without a block" : /block/i.test(block) ? block : "Block " + block}</strong>
+                      <button type="button" className="btn btn-gold btn-small" data-action="plot-view" data-view="add-plot" data-project={name} data-block={block}>
+                        Add plot
+                      </button>
+                    </div>
+                    {shown.length ? (
+                      <div className="pb-plots">
+                        {shown.map((plot) => (
+                          <PlotCard
+                            key={plot.id}
+                            project={name}
+                            block={block}
+                            number={plot.number}
+                            area={plot.area}
+                            plot={plot}
+                            status={plot.status}
+                            title={plot.tip}
+                            aria-label={"Edit " + plot.tip}
+                            data-action="plot-edit"
+                            data-id={plot.id}
+                            data-entity="plot"
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="hint">{status ? "No " + status.toLowerCase() + " plots here." : "No plots added yet."}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          );
+        })}
       </div>
     </section>
   );
 }
 
+// The rate for a corner plot printed on the allotment letter (10% of BSP). It can be changed for each plot.
+const cornerPlcPercent = "10";
+
 function PlotManagement() {
   if (!plotViews.some(([view]) => view === state.plotView))
     state.plotView = "overview";
   let content = "";
-  if (state.plotView === "overview") content = <PlotOverview />;
+  if (state.plotView === "overview") content = <><PlotOverview /><Pictorial /></>;
   if (state.plotView === "pictorial") content = <Pictorial />;
   if (state.plotView === "add-project") content = <ProjectForm />;
   if (state.plotView === "view-project") content = <PlotList kind="project" />;
@@ -350,6 +315,8 @@ function buildPlotEntries(raw, quantity) {
     area = width * height;
   if ((raw.width || raw.height) && !(width > 0 && height > 0 && Number.isFinite(area)))
     throw new Error("Enter both a valid plot width and height.");
+  if (raw.corner === "Yes" && !(raw.plc === "Yes" && Number(raw.plcPercent) > 0))
+    throw new Error("Enter the PLC percentage for the corner plot.");
   const status = normalizePlotStatus(raw.status);
   if (
     ["Booked", "Sold"].includes(status) &&
@@ -392,6 +359,7 @@ function buildPlotEntries(raw, quantity) {
     facing: String(raw.facing || "").trim(),
     quantity: "1",
     rate: raw.rate,
+    corner: raw.corner || "No",
     plc: raw.plc,
     plcPercent: raw.plc === "Yes" ? raw.plcPercent || "0" : "0",
     companyRate: raw.companyRate,
@@ -446,6 +414,15 @@ function updatePlotArea(form) {
 
 function updatePlotFinancials(form, changed) {
   if (!form) return;
+  // A corner plot always carries PLC, starting from the company's standard rate.
+  const { corner, plc, plcPercent } = form.elements;
+  if (changed?.name === "corner" && corner.value === "No") {
+    plc.value = "No";
+    plcPercent.value = "";
+  } else if (["corner", "plc"].includes(changed?.name) && corner?.value === "Yes") {
+    plc.value = "Yes";
+    if (!Number(plcPercent.value)) plcPercent.value = cornerPlcPercent;
+  }
   // A PLC percentage means PLC applies; choosing No clears the percentage.
   if (changed?.name === "plcPercent" && Number(changed.value) > 0) form.elements.plc.value = "Yes";
   if (changed?.name === "plc" && changed.value === "No") form.elements.plcPercent.value = "";
