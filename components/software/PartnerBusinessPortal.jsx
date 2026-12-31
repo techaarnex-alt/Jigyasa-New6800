@@ -106,6 +106,11 @@ export default function PartnerBusinessPortal({ section, admin, api, notify }) {
   const received = data.payments.filter(p => within(p.date)).sort((a,b) => String(b.date).localeCompare(String(a.date)));
   const customerOf = p => data.assignments.find(s => s.id === p.assignmentId)?.customer || '—';
   const plotOf = p => [p.project, p.plotNumber && 'Plot ' + p.plotNumber].filter(Boolean).join(' / ');
+  // The partner's percentage on a plot sale; hidden with the commission sections.
+  const showsPercent = allowed('earnings') || allowed('wallet');
+  const percentOf = s => s?.commissionPercent ? s.commissionPercent / 100 : '';
+  const percentText = s => percentOf(s) === '' ? '—' : percentOf(s) + '%';
+  const percentNote = <p>Your commission percentage is on the basic price + PLC of the plot, without development charges.</p>;
   const liveCustomers = portal.customers.filter(c => c.status !== 'Cancelled');
   const report = (title, columns, rows) => ({ title, columns, rows });
   const summaryCards = [
@@ -134,13 +139,13 @@ export default function PartnerBusinessPortal({ section, admin, api, notify }) {
     const rows = data.assignments.filter(s => s.status !== 'Rejected' && within(s.soldDate || s.bookedDate || s.createdAt));
     const isCancelled = s => s.status === 'Cancelled' || s.saleStatus === 'Cancelled';
     const place = s => [s.project, s.block, s.plotNumber].filter(Boolean).join(' / ');
-    const columns = ['Customer','Project / block / plot','Sale value (₹)','Collected (₹)','Balance (₹)','Status'];
-    content = <Panel title={labels[section]} extra={exportButtons(report(labels[section],columns,rows.map(s => [s.customer,place(s),(s.total ?? s.net)/100,isCancelled(s) ? '' : s.received/100,isCancelled(s) ? '' : s.outstanding/100,isCancelled(s) ? 'Cancelled' : s.saleStatus])))}><Table columns={columns} rows={rows} search={search} render={s => [s.customer,place(s),money(s.total ?? s.net),isCancelled(s) ? '—' : money(s.received),isCancelled(s) ? '—' : money(s.outstanding),<Badge>{isCancelled(s) ? 'Cancelled' : s.saleStatus}</Badge>]} /></Panel>;
+    const columns = ['Customer','Project / block / plot','Sale value (₹)','Collected (₹)','Balance (₹)',...(showsPercent ? ['Commission %'] : []),'Status'];
+    content = <Panel title={labels[section]} extra={exportButtons(report(labels[section],columns,rows.map(s => [s.customer,place(s),(s.total ?? s.net)/100,isCancelled(s) ? '' : s.received/100,isCancelled(s) ? '' : s.outstanding/100,...(showsPercent ? [percentOf(s)] : []),isCancelled(s) ? 'Cancelled' : s.saleStatus])))}><Table columns={columns} rows={rows} search={search} render={s => [s.customer,place(s),money(s.total ?? s.net),isCancelled(s) ? '—' : money(s.received),isCancelled(s) ? '—' : money(s.outstanding),...(showsPercent ? [<strong>{percentText(s)}</strong>] : []),<Badge>{isCancelled(s) ? 'Cancelled' : s.saleStatus}</Badge>]} />{showsPercent && rows.length > 0 && percentNote}</Panel>;
   } else if (section === 'earnings') {
     // One line for each plot sale that this partner has been paid for.
-    const rows = [...new Set(received.map(p => p.assignmentId))].map(id => { const list = received.filter(p => p.assignmentId === id); return { id, customer:customerOf(list[0]), plot:plotOf(list[0]), count:list.filter(p => p.amount > 0).length, last:list[0].date, amount:sum(list,'amount') }; });
-    const columns = ['Customer','Plot sold','Payments','Last payment','Received by you (₹)'];
-    content = <><div className="pb-stats"><div className="pb-stat"><span>Total received by you</span><strong>{money(sum(received,'amount'))}</strong></div><div className="pb-stat"><span>Plot sales paid for</span><strong>{rows.filter(r => r.amount > 0).length}</strong></div></div><Panel title="Commission received for your plot sales" extra={exportButtons(report('Commission received',columns,rows.map(r => [r.customer,r.plot,r.count,r.last,r.amount/100])))}>{rows.length ? <Table columns={columns} rows={rows} search={search} render={r => [r.customer,r.plot,r.count,date(r.last),money(r.amount)]} /> : <Empty>No commission has been paid to you in this period. Payments appear here as soon as the administrator records them.</Empty>}</Panel></>;
+    const rows = [...new Set(received.map(p => p.assignmentId))].map(id => { const list = received.filter(p => p.assignmentId === id); return { id, sale:data.assignments.find(s => s.id === id), customer:customerOf(list[0]), plot:plotOf(list[0]), count:list.filter(p => p.amount > 0).length, last:list[0].date, amount:sum(list,'amount') }; });
+    const columns = ['Customer','Plot sold','Commission %','Payments','Last payment','Received by you (₹)'];
+    content = <><div className="pb-stats"><div className="pb-stat"><span>Total received by you</span><strong>{money(sum(received,'amount'))}</strong></div><div className="pb-stat"><span>Plot sales paid for</span><strong>{rows.filter(r => r.amount > 0).length}</strong></div></div><Panel title="Commission received for your plot sales" extra={exportButtons(report('Commission received',columns,rows.map(r => [r.customer,r.plot,percentOf(r.sale),r.count,r.last,r.amount/100])))}>{rows.length ? <Table columns={columns} rows={rows} search={search} render={r => [r.customer,r.plot,<strong>{percentText(r.sale)}</strong>,r.count,date(r.last),money(r.amount)]} /> : <Empty>No commission has been paid to you in this period. Payments appear here as soon as the administrator records them.</Empty>}</Panel></>;
   } else if (section === 'wallet') {
     const columns = ['Date','Customer','Plot sold','Payment mode','Reference','Amount (₹)','Status'];
     const kind = p => p.amount < 0 ? 'Reversed' : 'Paid';

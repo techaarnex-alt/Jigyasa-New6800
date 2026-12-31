@@ -5,7 +5,7 @@ const amountFields = new Set([
   "bighaRate", "biswaRate",
   "percentage", "partnerPercent", "plcPercent", "tdsAmount", "tdsPercent",
   "basicValue", "plcAmount", "saleValue", "companyValue", "partnerCommission",
-  "netMargin", "developmentCharges", "totalPrice", "discount", "override",
+  "netMargin", "developmentCharges", "totalPrice", "discount", "override", "ratePerSqft", "perSqft",
 ]);
 
 export const isAmountField = name => amountFields.has(name);

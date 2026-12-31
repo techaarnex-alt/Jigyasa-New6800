@@ -128,6 +128,7 @@ test('disabling earnings and wallet removes commission amounts from API response
   assert.equal(result.body.assignments.length,1);
   assert.equal(result.body.assignments[0].earned,undefined);
   assert.equal(result.body.assignments[0].rate,undefined);
+  assert.equal(result.body.assignments[0].commissionPercent,undefined);
   assert.equal(result.body.assignments[0].source,undefined);
   assert.equal(result.body.assignments[0].net,10000000);
   assert.deepEqual(result.body.payments,[]);

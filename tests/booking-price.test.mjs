@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createLocalErp } from '../features/local-storage/service.js';
-import { bookingPrice } from '../features/erp-core/booking-price.js';
+import { bookingPrice,partnerShare } from '../features/erp-core/booking-price.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0,10);
@@ -68,4 +68,32 @@ test('older bookings keep their total and saved amounts still need the edit pass
   assert.equal((await book({ customerId:read(body.record).customerId,remark:'Called' },same)).status,200);
   assert.equal((await book({ customerId:read(body.record).customerId,plcPercent:'10',plcAmount:'10000',developmentCharges:'5000',totalPrice:'115000' },same)).status,423);
   assert.equal(details.basicPrice,'100000');
+});
+
+test('a partner commission per sq ft gives a fixed amount and its percentage',async () => {
+  assert.deepEqual(partnerShare({ perSqft:'25',area:750,basic:1125000,plc:56250 }),{ total:18750,base:1181250,percent:1.59 });
+  const { admin,partner,book } = await office();
+  assert.equal((await book({ plcPercent:'10',totalPrice:'1' },{ partnerRate:'abc' })).status,400);
+  assert.equal((await book({ plcPercent:'10',totalPrice:'1' },{ partnerRate:'500' })).status,400,'more than the sale value');
+  assert.equal((await admin('/api/sales-commission')).body.assignments.length,0,'a refused booking leaves nothing behind');
+  const { status,body } = await book({ plcPercent:'10',developmentCharges:'5000',totalPrice:'1' },{ partnerRate:'25' });
+  assert.equal(status,200,JSON.stringify(body));
+  const sale = async () => (await admin('/api/sales-commission')).body.assignments[0];
+  let now = await sale();
+  assert.deepEqual([now.perSqft,now.earned,now.rate,now.basis],[2500,2500000,2273,'₹25 per sq ft'],'₹25 × 1,000 sq ft');
+  const seen = (await partner('/api/sales-commission')).body;
+  assert.equal(seen.assignments[0].commissionPercent,2273,'the partner sees their percentage on this plot');
+  assert.ok(!JSON.stringify(seen).includes('perSqft'),'the partner is not shown the agreed rate');
+  const post = body => admin('/api/sales-commission',body);
+  const edit = { action:'assignment',id:now.id,agentId:now.agentId,discount:'',override:'',adjustment:'Checked' };
+  assert.equal((await post(edit)).status,200);
+  assert.equal((await sale()).perSqft,2500,'kept when a form leaves it out');
+  assert.equal((await post({ ...edit,perSqft:'30' })).status,423,'changing it needs the edit password');
+  assert.equal((await post({ ...edit,perSqft:'25',override:'5' })).status,400);
+  assert.equal((await admin(`/api/bookings/${body.record.id}/payment`,{ amount:'105000',date:today,mode:'Cash' })).status,200);
+  assert.equal((await post({ action:'commission-state',id:now.id,decision:'Approved' })).status,200);
+  now = await sale();
+  assert.deepEqual([now.earned,now.payable],[2500000,2500000]);
+  assert.equal((await post({ action:'payment',id:now.id,requestId:'r1',amount:'25000',method:'Cash',date:today })).status,200);
+  assert.equal((await sale()).status,'Fully Paid');
 });

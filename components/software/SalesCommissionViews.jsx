@@ -230,7 +230,7 @@ const cell = (display, sort = "") => ({ display, sort });
 const actionColumn = (column) => column === "Actions";
 
 // The change history stores raw values; show them the way staff read them.
-const amountKeys = /^(amount|budget|bookingAmount|discount|incentive|price|refund)$/;
+const amountKeys = /^(amount|budget|bookingAmount|discount|incentive|perSqft|price|refund)$/;
 const rateKeys = /^(rate|defaultRate|override)$/;
 const hiddenKeys = /(^id|Id|Key|At|^at|^by|^section|^requestId|^file.*|^history|^source)$/;
 function changeSummary(changes) {
@@ -981,6 +981,13 @@ export function mountSalesCommission(
             "number",
             'min=0 max=100 step=".01"',
           ),
+          field(
+            "Or commission per sq ft (₹)",
+            "perSqft",
+            value(existing?.perSqft),
+            "number",
+            'min=0 step=".01"',
+          ),
           notes(
             "Reason for discount, override or reassignment",
             "adjustment",
@@ -1631,6 +1638,15 @@ export function mountSalesCommission(
             ? projects[projectKey]
             : undefined) ??
           state.data.settings.defaultRate);
+    const perSqft = fields.elements.perSqft.value;
+    if (source && agent && perSqft !== "") {
+      const base = ((existing ? source.total : source.registrationTotal) || 0) - Math.round(Number(fields.elements.discount.value) * 100);
+      const fixed = Math.round(Number(perSqft) * 100 * (Number(source.area) || 0));
+      fields.querySelector("[data-sales-preview]").textContent =
+        `Estimated commission: ${money(fixed)} (₹${perSqft} × ${Number(source.area) || 0} sq ft)` +
+        (base > 0 ? " at " + percent(Math.round((fixed * 10000) / base)) : "");
+      return;
+    }
     const amount = Math.max(
       0,
       ((existing ? source?.total : source?.registrationTotal) || 0) -

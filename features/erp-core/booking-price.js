@@ -10,6 +10,16 @@ const rupees = value => Math.round(value * 100) / 100;
 export const developmentRate = 50;
 export const plotDevelopment = area => rupees(amount(area) * developmentRate);
 
+// Plot price at a rate per sq ft.
+export const priceAtRate = (rate, area) => rupees(amount(rate) * amount(area));
+
+// A partner's commission given per sq ft, and what it comes to as a percentage of basic price + PLC.
+export function partnerShare({ perSqft, area, basic, plc }) {
+  const total = priceAtRate(perSqft, area);
+  const base = basic + plc;
+  return { total, base, percent: base ? Math.round(total / base * 10000) / 100 : 0 };
+}
+
 export function bookingPrice({ basicPrice, plcPercent, developmentCharges }) {
   const basic = rupees(amount(basicPrice));
   const plc = rupees(basic * amount(plcPercent) / 100);

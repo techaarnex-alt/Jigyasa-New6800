@@ -800,7 +800,7 @@ async function handleApi(request, response, pathname) {
       data.records.unshift(...inventoryRecords);
       if (agentId) {
         try {
-          assignRegistrationSale(data,record.id,agentId,auth.session);
+          assignRegistrationSale(data,record.id,agentId,auth.session,cleanText(input.partnerRate,20));
           if (isAdmin(auth.session)) partnerPortal.completeBooking(data, cleanText(input.bookingRequestId,80), record, auth.session);
         }
         catch (error) {

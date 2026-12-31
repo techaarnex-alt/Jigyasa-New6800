@@ -232,7 +232,7 @@ export function createLocalErp({ storage = browserDatabase, lock = withWorkspace
           }
           put(db,record);
           if (input.module === 'registration' && input.salesAssociateId) {
-            sales.assignRegistrationSale(db,record.id,input.salesAssociateId,session);
+            sales.assignRegistrationSale(db,record.id,input.salesAssociateId,session,text(input.partnerRate,20));
             if (isAdmin(user)) partnerPortal.completeBooking(db,text(input.bookingRequestId,80),record,session);
           }
           log(db,user,previous ? 'Updated' : 'Created',record); dirty = true; send(null,200,{ record,...(plotRecord ? { plotRecord } : {}),...(inventoryRecords.length ? { inventoryRecords } : {}) });

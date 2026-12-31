@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { bookingPrice, developmentRate, plotDevelopment } from "../../features/erp-core/booking-price.js";
+import { bookingPrice, developmentRate, plotDevelopment, priceAtRate } from "../../features/erp-core/booking-price.js";
 import { EditSizeButton } from "./PlotSizeDialog.jsx";
 import { rupees } from "./emi.js";
 import { isCornerPlot, plotSides } from "./PlotCards.jsx";
@@ -17,7 +17,7 @@ export function formPrice(values, initial, existing) {
   return unchanged ? null : bookingPrice(values);
 }
 
-function findPlot({ project, block, plotNumber }) {
+export function findPlot({ project, block, plotNumber }) {
   const record = plotRecords().find((item) => {
     const plot = plotData(item);
     return plot.project === project && (plot.block || "") === (block || "") &&
@@ -37,14 +37,26 @@ export function withPlc(booking) {
 export function BookingPrice({ initial, existing }) {
   const target = useRef(null);
   const filled = useRef("");
+  const rateField = useRef(null);
   const filledDevelopment = useRef("");
-  const [plot, setPlot] = useState(null);
+  const [plot, setPlot] = useState(() => findPlot(initial));
   const [values, setValues] = useState(() =>
     Object.fromEntries(watched.map((name) => [name, String(initial[name] || "")])),
   );
 
+  const area = plot ? plotArea(plot) : 0;
+  // Without a size there is nothing to multiply the rate by, so the price itself is asked for.
+  const byRate = area > 0 || (!plot && !existing);
+  const savedBasic = Number(initial.basicPrice) || "";
+
   useEffect(() => {
     const form = target.current.closest("form");
+    // Keeps the basic price at rate × area. It runs before anything else reads the form.
+    const priceFromRate = (event) => {
+      if (event.target.name !== "ratePerSqft") return;
+      const chosen = findPlot(Object.fromEntries(new FormData(form)));
+      form.elements.basicPrice.value = (chosen && priceAtRate(event.target.value, plotArea(chosen))) || "";
+    };
     const read = () => {
       const data = new FormData(form);
       setValues(Object.fromEntries(watched.map((name) => [name, String(data.get(name) || "")])));
@@ -53,11 +65,16 @@ export function BookingPrice({ initial, existing }) {
       const chosen = findPlot(Object.fromEntries(new FormData(form)));
       setPlot(chosen);
       if (existing) return;
-      // The plot's own price is filled in, and never replaces an amount typed by the user.
-      const field = form.elements.basicPrice;
-      if (field.value === filled.current) {
-        const basic = chosen ? plotFinancials(chosen).basicValue : 0;
-        field.value = filled.current = basic ? String(Math.round(basic * 100) / 100) : "";
+      // The plot's own rate is filled in, and never replaces a rate typed by the user.
+      const field = form.elements.ratePerSqft;
+      if (field) {
+        if (rateField.current !== field) {
+          rateField.current = field;
+          filled.current = field.value;
+        }
+        if (field.value === filled.current)
+          field.value = filled.current = chosen && plotFinancials(chosen).rate ? String(plotFinancials(chosen).rate) : "";
+        form.elements.basicPrice.value = (chosen && priceAtRate(field.value, plotArea(chosen))) || "";
       }
       // Development charges follow the plot's area, unless the user has changed or cleared them.
       const development = form.elements.developmentCharges;
@@ -68,14 +85,16 @@ export function BookingPrice({ initial, existing }) {
     };
     choose();
     form.addEventListener(plotChosenEvent, choose);
+    form.addEventListener("input", priceFromRate, true);
     form.addEventListener("input", read);
     form.addEventListener("change", read);
     return () => {
       form.removeEventListener(plotChosenEvent, choose);
+      form.removeEventListener("input", priceFromRate, true);
       form.removeEventListener("input", read);
       form.removeEventListener("change", read);
     };
-  }, [existing]);
+  }, [existing, byRate]);
 
   // The EMI plan also follows this form, so tell it once the chosen plot's price is filled in.
   useEffect(() => {
@@ -84,7 +103,9 @@ export function BookingPrice({ initial, existing }) {
 
   const { plcPercent } = values;
   const price = formPrice(values, initial, existing);
-  const area = plot ? plotArea(plot) : 0;
+  const basic = Number(values.basicPrice) || 0;
+  const rate = area ? Math.round((basic / area) * 100) / 100 : 0;
+  const atRate = rate > 0 && Math.abs(priceAtRate(rate, area) - basic) < 0.005 * area + 0.01;
   return (
     <div ref={target} className="registration-field full booking-price">
       {plot && (
@@ -97,6 +118,31 @@ export function BookingPrice({ initial, existing }) {
         </p>
       )}
       <div className="booking-price-options">
+      {byRate ? (
+        <label className="registration-field" key="rate">
+          <span>* Rate (₹ per sq ft)</span>
+          <input
+            name="ratePerSqft"
+            type="number"
+            min="0.01"
+            step="0.01"
+            required
+            defaultValue={existing && rate ? rate : ""}
+            placeholder="For example 1500"
+          />
+          {/* Not type="hidden": React would put its first value back on every update. */}
+          <input name="basicPrice" type="number" step="any" hidden readOnly tabIndex={-1} defaultValue={savedBasic} />
+          <small className="field-help">
+            {basic && area ? `${rupees(rate)} × ${area.toLocaleString("en-IN")} sq ft = ${rupees(basic)}` : "Price is worked out from the plot's size"}
+          </small>
+        </label>
+      ) : (
+        <label className="registration-field" key="price">
+          <span>* Basic price</span>
+          <input name="basicPrice" type="number" min="0.01" step="0.01" required defaultValue={savedBasic} placeholder="Enter amount" />
+          <small className="field-help">This plot has no size saved, so a rate cannot be used.</small>
+        </label>
+      )}
       <label className="registration-field">
         <span>PLC % (optional)</span>
         <input
@@ -126,7 +172,7 @@ export function BookingPrice({ initial, existing }) {
       </div>
       {price ? (
         <dl className="booking-price-total" aria-live="polite">
-          <div><dt>Basic price</dt><dd>{rupees(price.basic)}</dd></div>
+          <div><dt>{atRate ? `Basic price (${rupees(rate)} × ${area.toLocaleString("en-IN")} sq ft)` : "Basic price"}</dt><dd>{rupees(price.basic)}</dd></div>
           <div>
             <dt>{Number(plcPercent) ? `PLC (${plcPercent}%${plot && isCornerPlot(plot) ? ", corner plot" : ""})` : "PLC"}</dt>
             <dd>{Number(plcPercent) ? rupees(price.plc) : "Not applicable"}</dd>
@@ -136,7 +182,7 @@ export function BookingPrice({ initial, existing }) {
         </dl>
       ) : (
         <p className="registration-inventory-note">
-          This older booking keeps the total it was saved with. The total is worked out again when you change its basic price, PLC or development charges.
+          This older booking keeps the total it was saved with. The total is worked out again when you change its rate, PLC or development charges.
         </p>
       )}
     </div>

@@ -64,6 +64,8 @@ export function printReceipt(record, paymentId, popup) {
   const plcPercent = data.totalPrice ? data.plcPercent : plot.plcPercent;
   const development = data.totalPrice ? moneyValue(data.developmentCharges) || 0 : 0;
   const area = plotArea(plot);
+  // The rate this booking was made at, which can differ from the plot's own rate.
+  const plotRate = data.totalPrice && area ? Math.round((total - plc - development) / area * 100) / 100 : moneyValue(plot.rate);
   const balance = total ? money(Math.max(total - row.paidTotal, 0)) : "—";
   const project = data.project || "";
   const plotName = [data.block, data.plotNumber].filter(Boolean).join("-");
@@ -79,7 +81,7 @@ export function printReceipt(record, paymentId, popup) {
     <section class="customer"><b>CUSTOMER ID:</b> ${esc(data.customerId || data.formNumber || record.id)}<br><strong>${esc(data.name || record.title)}</strong><br>${data.address ? esc(data.address) + "<br>" : ""}<b>MOBILE NO:</b> ${esc(data.mobile || "—")}</section><hr>
     <section class="columns">${lines([
       ["Plot No./Project", `${plotName} (${project})`],
-      ["Plot Rate", moneyValue(plot.rate) ? `${money(moneyValue(plot.rate))} SQ/FT` : ""],
+      ["Plot Rate", plotRate ? `${money(plotRate)} SQ/FT` : ""],
       ["Plot Amount", total ? money(total - plc - development) : ""],
       ["Due In Allotment", record.cancellation ? "Cancelled" : "Allotment Done"],
       ["Payment Plan", data.paymentPlan === "Installments" ? `Installments${data.emiMonths ? ` (${data.emiMonths} months)` : ""}` : "Full Payment/Custom Payment"],

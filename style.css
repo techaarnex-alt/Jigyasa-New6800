@@ -3915,6 +3915,14 @@ textarea:focus {
 .pb-plot .pb-badge { align-self: end; }
 .booking-price-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; align-items: start; }
 .booking-price .amount-edit-control { grid-column: 1 / -1; }
+.registration-partner { display: grid; gap: 12px; grid-column: 1 / -1; min-width: 0; }
+
+/* The plot picked in Registration stands out from every other plot. */
+.registration-plot-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 12px; padding: 9px 14px; border: 1px dashed var(--border-strong); border-radius: 10px; color: var(--muted); font-size: 13px; }
+.registration-plot-chosen.is-chosen { border: 1px solid var(--gold); background: var(--gold-soft); color: var(--heading); }
+.registration-plot-chosen b { font-size: 15px; }
+.app-shell .registration-plot.selected { position: relative; border-color: var(--heading); background: var(--gold); color: var(--heading); font-weight: 800; outline: 3px solid var(--heading); outline-offset: 2px; opacity: 1; }
+.app-shell .registration-plot.selected::before { content: "✓ "; }
 
 /* Account > Project Income Report, and expense totals by category. */
 .app-shell .plot-table tr.income-total td { background: #fff3c3; }

@@ -26,7 +26,9 @@ import {
   plotRecords,
   normalizePlotStatus,
   plotTip,
+  plotArea,
 } from "./Plots.jsx";
+import { plotSides } from "./PlotCards.jsx";
 import { registrationPaymentDetails } from "./documents.js";
 import { shortDate, recordStatus } from "./Dashboard.jsx";
 import { StaffLayout } from "./Layout.jsx";
@@ -222,6 +224,9 @@ function registrationBlockOptions(project, selected) {
   return plotBlockOptions(project, selected ?? defaultBlock, allowNoBlock);
 }
 
+const plotSize = (plot) =>
+  [plotSides(plot), plotArea(plot) && plotArea(plot).toLocaleString("en-IN") + " sq ft"].filter(Boolean).join(" · ");
+
 function registrationPlotPicker(data) {
   const plots = registrationInventory(data.project, data.block);
   if (!data.project)
@@ -251,12 +256,23 @@ function registrationPlotPicker(data) {
         </p>
       </div>
     );
+  const chosen = plots.map(plotData).find((item) => String(item.number) === String(data.plotNumber));
   return (
     <div className="registration-plot-status">
       <strong>
         Plot availability · green = available to book · red = unavailable ·
         amber = on hold
       </strong>
+      <p className={"registration-plot-chosen" + (chosen ? " is-chosen" : "")} role="status">
+        {chosen ? (
+          <>
+            <b>✓ Plot {chosen.number} selected</b>
+            {plotSize(chosen) && <span>{plotSize(chosen)}</span>}
+          </>
+        ) : (
+          "No plot selected yet. Click a green plot to select it."
+        )}
+      </p>
       <div className="registration-plot-grid">
         {staffChild(
           staffList(
@@ -285,6 +301,7 @@ function registrationPlotPicker(data) {
                     {...staffAttributes(available ? "" : "disabled")}
                     data-plot-tip={plotTip(item)}
                     aria-label={plotTip(item)}
+                    aria-pressed={selected}
                   >
                     {asText(item.number)}
                     {staffChild(status === "Hold" ? " · On hold" : "")}
@@ -548,14 +565,7 @@ function Registration() {
                   required
                 />
                 <RegistrationPicker initial={data} />
-                <RegistrationAssociate bookingId={selected?.id} partnerId={request?.agentId} />
-                {staffChild(
-                  registrationTextField("Basic price", "basicPrice", data, {
-                    type: "number",
-                    required: true,
-                    placeholder: "Filled from the plot, or enter",
-                  }),
-                )}
+                <RegistrationAssociate key={"partner-" + (selected?.id || request?.id || "new")} bookingId={selected?.id} partnerId={request?.agentId} initial={data} />
                 <BookingPrice key={selected?.id || request?.id || "new"} initial={data} existing={Boolean(selected)} />
                 {staffChild(
                   registrationTextField(

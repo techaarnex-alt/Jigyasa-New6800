@@ -75,7 +75,7 @@ export function EmiPlan({ initial, existing }) {
             </>
           ) : (
             <p className="registration-inventory-note">
-              Enter the basic price and booking amount, then choose the months to see the EMI plan.
+              Enter the rate and booking amount, then choose the months to see the EMI plan.
             </p>
           )}
         </>

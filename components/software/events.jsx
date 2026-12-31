@@ -1,4 +1,3 @@
-import { plotChosenEvent } from "./BookingPrice.jsx";
 import { syncNavigationFromUrl, navigateTo, openPartnerAccount, closePartnerAccount } from "./navigation.js";
 import { erpFetch } from "../../features/local-storage/transport.js";
 import { state, modules } from "./state.js";
@@ -55,7 +54,7 @@ import { downloadPartnerTransactionPdf } from "./PartnerPortal.jsx";
 import { downloadKisanPdf } from "./LandManagement.jsx";
 import { daybookData } from "./Daybook.jsx";
 import { plotData } from "./Plots.jsx";
-import { updateRegistrationPicker } from "./registrationControls.jsx";
+import { refreshRegistrationPicker, updateRegistrationPicker } from "./registrationControls.jsx";
 
 function attachEvents(signal) {
   window.addEventListener("popstate", syncNavigationFromUrl, { signal });
@@ -467,12 +466,7 @@ function attachEvents(signal) {
         if (form) {
           form.querySelector('[name="plotNumber"]').value =
             plotButton.dataset.registrationPlot;
-          form
-            .querySelectorAll("[data-registration-plot]")
-            .forEach((button) =>
-              button.classList.toggle("selected", button === plotButton),
-            );
-          form.dispatchEvent(new Event(plotChosenEvent));
+          refreshRegistrationPicker(form);
         }
         return;
       }

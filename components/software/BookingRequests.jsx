@@ -117,7 +117,7 @@ export function RequestInForm({ request }) {
     <div className="booking-request-note" role="note">
       <p>
         <strong>Filled from {request.agentName}&rsquo;s request.</strong> Check every detail before you submit.
-        {request.discount > 0 && <> The partner asks for a discount of <strong>{amount(request.discount)}</strong>; it is not taken off. To allow it, lower the basic price.</>}
+        {request.discount > 0 && <> The partner asks for a discount of <strong>{amount(request.discount)}</strong>; it is not taken off. To allow it, lower the rate.</>}
       </p>
     </div>
   );

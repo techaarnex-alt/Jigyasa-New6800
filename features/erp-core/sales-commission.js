@@ -91,7 +91,7 @@ function inventory(records) {
     const registrationTotal = booking.totalPrice ? savedMoney(booking.totalPrice) - developmentCharges : savedMoney(booking.basicPrice || p.saleValue);
     const total = booking.totalPrice || booking.commissionSource === "sales" ? registrationTotal : savedMoney(p.saleValue || booking.basicPrice);
     const block = trim(booking.block || p.block);
-    sources.set(key, { key, bookingId, registeredBooking:Boolean(record), registrationTotal, developmentCharges, plotId:plot?.record.id || "", plotKey:coord({ project,block,plotNumber }), project, block, plotNumber, area:trim(p.area),
+    sources.set(key, { key, bookingId, registeredBooking:Boolean(record), registrationTotal, developmentCharges, plotId:plot?.record.id || "", plotKey:coord({ project,block,plotNumber }), project, block, plotNumber, area:trim(p.area) || (Number(p.width) * Number(p.height) ? String(Number(p.width) * Number(p.height)) : ""),
       customer:trim(booking.name || p.buyerName || record?.title),
       customerContact:[trim(booking.mobile || p.buyerMobile),trim(booking.email)].filter(Boolean).join(" · "),
       bookedDate:trim(booking.bookingDate || p.bookingDate || record?.createdAt?.slice(0,10)),
@@ -127,8 +127,15 @@ function assignmentSource(assignment, sources) {
   return null;
 }
 
+// A commission agreed per sq ft is a fixed amount for the plot: rate x area. The percentage is worked out from it.
+const perSqftAmount = (assignment, source) => Math.round(assignment.perSqft * (Number(source.area) || Number(assignment.source.area) || 0));
+
 function rateFor(assignment, source, data) {
   const agent = data.agents.find(item => item.id === assignment.agentId);
+  if (assignment.perSqft != null) {
+    const base = source.total - assignment.discount;
+    return { rate:base > 0 ? Math.round(perSqftAmount(assignment,source) * 10000 / base) : 0, basis:"₹" + assignment.perSqft / 100 + " per sq ft" };
+  }
   if (assignment.override != null) return { rate:assignment.override, basis:"Sale override" };
   if (agent?.rate != null) return { rate:agent.rate, basis:"Partner rate" };
   const projectRate = own(data.settings.projects, source.project.toLowerCase());
@@ -147,14 +154,18 @@ function settlement(data, assignment, sources, paymentRows) {
   const chosen = assignment.approval || rateFor(assignment, source, data);
   const policy = assignment.approval?.policy || data.settings.policy;
   const cancelled = assignment.state === "Cancelled" || source.saleStatus === "Cancelled" || !live;
-  const currentValue = eligibleAmount(net,chosen.rate);
+  // Per sq ft: the full amount on the full sale, and the same part of it as the part of the sale that counts.
+  const base100 = source.total - discount;
+  const commissionOn = value => assignment.perSqft == null ? eligibleAmount(value,chosen.rate) :
+    base100 > 0 ? Math.round(perSqftAmount(assignment,source) * Math.min(1,value / base100)) : 0;
+  const currentValue = commissionOn(net);
   const earned = assignment.approval?.amount ?? currentValue;
   const adjusted = Math.min(earned,currentValue);
   const paid = paymentRows.reduce((sum, item) => sum + item.amount,0);
   const eligible = !cancelled && (policy === "booking" || (policy === "sale" && source.saleStatus === "Sold") ||
     (policy === "full-payment" && net > 0 && received >= net + developmentCharges) || (policy === "proportional" && received > 0));
   const base = policy === "proportional" ? Math.min(net,received) : net;
-  const cap = eligible ? Math.min(earned,eligibleAmount(base,chosen.rate)) : 0;
+  const cap = eligible ? Math.min(earned,commissionOn(base)) : 0;
   const pending = cancelled || assignment.state === "Rejected" ? 0 : Math.max(0,adjusted-paid);
   const payable = assignment.approval && assignment.state === "Approved" ? Math.max(0,cap-paid) : 0;
   const status = cancelled ? "Cancelled" : assignment.state !== "Approved" ? assignment.state :
@@ -181,14 +192,14 @@ function publicAgent(agent, users, admin) {
     accountCreated:user?.createdAt || "", lastLogin:user?.lastLogin || "", mustChangePassword:Boolean(user?.salesMustChange) };
 }
 
-// A partner is shown the sale and the money already paid to them. Commission that is
-// calculated, approved or still to be paid never leaves the server.
+// A partner is shown the sale, their commission percentage on it and the money already paid to them.
+// Commission amounts that are calculated, approved or still to be paid never leave the server.
 function partnerSale(item, salesAccess, financial) {
   const status = ["Cancelled","Rejected"].includes(item.status) ? item.status : "Active";
   const { id, agentId, customer, customerContact, project, block, plotNumber, area, bookedDate, soldDate, createdAt, saleStatus, net, received, outstanding } = item;
   return { id, project, area, bookedDate, soldDate, createdAt, saleStatus, net, status,
     ...(salesAccess ? { agentId, customer, customerContact, block, plotNumber, received, outstanding, total:net + item.developmentCharges } : {}),
-    ...(financial ? { customer, block, plotNumber, paid:item.paid } : {}) };
+    ...(financial ? { customer, block, plotNumber, paid:item.paid, commissionPercent:status === "Active" ? item.rate : null } : {}) };
 }
 
 function partnerPayment({ id, assignmentId, agentId, project, plotNumber, date, method, reference, amount, notes, reversalOf, at }) {
@@ -367,19 +378,29 @@ function apply(db, input, session, services, amountToken) {
     const discount = trim(input.discount) ? decimal(input.discount,"Discount") : 0;
     if (discount > source.total) fail("Discount cannot exceed the recorded sale value.");
     const override = trim(input.override) ? decimal(input.override,"Sale override",10000) : null;
-    const amountScope = previous && (previous.override !== override || previous.discount !== discount)
+    // Left out by a form that does not know it: keep what was agreed.
+    const perSqft = !Object.hasOwn(input,"perSqft") ? (override == null ? previous?.perSqft ?? null : null) :
+      trim(input.perSqft) ? decimal(input.perSqft,"Commission per sq ft",10000000) : null;
+    if (perSqft != null && override != null) fail("Enter the commission either per sq ft or as a percentage, not both.");
+    if (perSqft) {
+      const commission = perSqftAmount({ perSqft,source },source);
+      if (!commission) fail("Add the plot's size before setting a commission per sq ft.");
+      if (commission > source.total - discount) fail("The commission per sq ft comes to more than the sale value.");
+    }
+    const rateChanged = previous && (previous.override !== override || (previous.perSqft ?? null) !== perSqft);
+    const amountScope = previous && (rateChanged || previous.discount !== discount)
       ? `sale:${previous.id}` : "";
     if (amountScope && !hasAmountGrant(session, amountScope, amountToken)) fail(lockedMessage, 423);
-    const changed = previous && (previous.agentId !== agent.id || previous.override !== override || previous.discount !== discount);
+    const changed = previous && (previous.agentId !== agent.id || rateChanged || previous.discount !== discount);
     const adjustment = field(input.adjustment,"Adjustment reason",500,override != null || discount > 0 || Boolean(changed));
     const next = { id:previous?.id || randomUUID(), sourceKey:previous?.sourceKey || source.key, source, agentId:agent.id,
-      discount, override, adjustment, refund:previous?.refund || 0, state:"Pending Approval", reason:"",
+      discount, override, perSqft, adjustment, refund:previous?.refund || 0, state:"Pending Approval", reason:"",
       createdAt:previous?.createdAt || now(), updatedAt:now() };
     if (previous) data.assignments[data.assignments.indexOf(previous)] = next;
     else data.assignments.unshift(next);
     audit(data,session,"Assignment saved","assignment",next.id,
-      previous ? { agentId:previous.agentId, override:previous.override, discount:previous.discount } : null,
-      { agentId:agent.id, override, discount, reason:adjustment });
+      previous ? { agentId:previous.agentId, override:previous.override, perSqft:previous.perSqft, discount:previous.discount } : null,
+      { agentId:agent.id, override, perSqft, discount, reason:adjustment });
     return { amountScope };
   }
   const assignment = find(data.assignments,input.id,"Assignment");
@@ -518,13 +539,13 @@ function registrationSalesOptions(db, bookingId) {
   return { agents, assigned: assigned ? { id:assigned.id, name:assigned.name } : null };
 }
 
-function assignRegistrationSale(db, bookingId, agentId, session) {
+function assignRegistrationSale(db, bookingId, agentId, session, perSqft = "") {
   const previous = bookingAssignment(db.salesCommission, inventory(db.records), bookingId);
   if (previous) {
     if (previous.agentId !== agentId) fail("This booking already has a Sales Partner. Change the assignment in Partner Management.",409);
     return;
   }
-  apply(db, { action:"assignment", sourceKey:"booking:" + bookingId, agentId }, session);
+  apply(db, { action:"assignment", sourceKey:"booking:" + bookingId, agentId, perSqft }, session);
 }
 
 return { handleSales, salesAgentRole:role, registrationSalesOptions, assignRegistrationSale, attachPartnerAccount };

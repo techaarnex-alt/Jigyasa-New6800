@@ -681,7 +681,8 @@ async function saveRegistrationBooking(pdfWindow = null) {
   const form = document.getElementById("registrationBookingForm");
   if (!form.reportValidity()) return;
   const raw = Object.fromEntries(new FormData(form));
-  const { salesAssociateId, bookingRequestId, ...booking } = raw;
+  const { salesAssociateId, partnerRate, ratePerSqft, bookingRequestId, ...booking } = raw;
+  if (!Number(raw.basicPrice)) throw new Error("Enter the rate per sq ft, so that the price can be worked out.");
   booking.block = raw.block || "";
   booking.discountCharges = [
     ...form.querySelectorAll('input[name="discountCharges"]:checked'),
@@ -720,6 +721,7 @@ async function saveRegistrationBooking(pdfWindow = null) {
       module: "registration",
       registrationPlotId: linkedPlot.id,
       salesAssociateId,
+      partnerRate: salesAssociateId ? partnerRate : "",
       bookingRequestId,
       title: raw.name,
       contact: [raw.mobile, raw.email].filter(Boolean).join(" · "),
