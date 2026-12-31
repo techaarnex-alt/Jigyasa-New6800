@@ -59,7 +59,7 @@ async function api(url, options = {}, { redirectOnUnauthorized = true } = {}) {
   }
   if (response.status === 409) requestUpdate();
   if (!response.ok)
-    throw new Error(result.error || "That action could not be completed.");
+    throw Object.assign(new Error(result.error || "That action could not be completed."), { status: response.status });
   return result;
 }
 

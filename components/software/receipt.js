@@ -8,7 +8,7 @@ import { currencyInWords, formatPrintMoney } from "./printMoney.js";
 import { eReceiptStyles } from "./printStyles.js";
 import { fitOnePage } from "./printFit.js";
 
-const company = {
+export const company = {
   brand: "Jigyasa Infratech Pvt. Ltd.",
   legalName: "JIGYASA INFRATECH (OPC) PRIVATE LIMITED",
   receiptPhone: "+91-9918304444",
@@ -19,8 +19,8 @@ const company = {
 };
 
 const paise = (value) => Math.round(moneyValue(value) * 100);
-const money = (value) => "Rs." + formatPrintMoney(value).replace("₹", "");
-const date = (iso) => String(iso || "").split("-").reverse().join("/");
+export const money = (value) => "Rs." + formatPrintMoney(value).replace("₹", "");
+export const date = (iso) => String(iso || "").split("-").reverse().join("/");
 
 function bookingPlot(record, data) {
   const { cancellation } = record;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { bookingPrice } from "../../features/erp-core/booking-price.js";
+import { EditSizeButton } from "./PlotSizeDialog.jsx";
 import { rupees } from "./emi.js";
 import { isCornerPlot, plotSides } from "./PlotCards.jsx";
 import { plotArea, plotData, plotFinancials, plotRecords } from "./Plots.jsx";
@@ -22,7 +23,7 @@ function findPlot({ project, block, plotNumber }) {
     return plot.project === project && (plot.block || "") === (block || "") &&
       String(plot.number) === String(plotNumber);
   });
-  return record ? plotData(record) : null;
+  return record ? { ...plotData(record), recordId: record.id } : null;
 }
 
 const plotPlc = (plot) => (plot && plotFinancials(plot).plcPercent ? String(plotFinancials(plot).plcPercent) : "");
@@ -87,6 +88,7 @@ export function BookingPrice({ initial, existing }) {
           {[plotSides(plot), area && area.toLocaleString("en-IN") + " sq ft", isCornerPlot(plot) && "Corner plot"]
             .filter(Boolean)
             .map((text) => <span key={text}>{text}</span>)}
+          <EditSizeButton id={plot.recordId} />
         </p>
       )}
       <div className="booking-price-options">

@@ -4,6 +4,7 @@ import { erpFetch } from "../../features/local-storage/transport.js";
 import { state, modules } from "./state.js";
 import { renderApp, loadDashboard } from "./screens.jsx";
 import { openAmountEditor } from "./amountEditing.js";
+import { openPlotSize } from "./PlotSizeDialog.jsx";
 import { api, showNotice } from "./session.js";
 import { readOperationsWorkbook } from "../../features/staff-operations/spreadsheet.js";
 import { parseOperationsCsv } from "./OperationsViews.jsx";
@@ -384,6 +385,8 @@ function attachEvents(signal) {
         try {
           await savePlots();
         } catch (error) {
+          // A new size or rate changes the plot price: ask for the edit password here.
+          if (error.status === 423) return openAmountEditor(event.target);
           showNotice(error.message, "error");
         }
       }
@@ -607,6 +610,7 @@ function attachEvents(signal) {
           state.selectedId = "";
           state.daybookEntryAdd = true;
           state.daybookEntryCategory = action.dataset.category || "Today Entry";
+          state.daybookEntryType = action.dataset.entryType || "";
           renderApp();
         }
         if (type === "daybook-filter-reset") {
@@ -730,6 +734,7 @@ function attachEvents(signal) {
           };
           renderApp();
         }
+        if (type === "plot-size") openPlotSize(action.dataset.id);
         if (type === "plot-edit") {
           const record = state.records.find(
             (item) => item.id === action.dataset.id,

@@ -1,3 +1,4 @@
+import { EditSizeButton } from "./PlotSizeDialog.jsx";
 import { updateEvent } from "./liveSignals.js";
 import { openPartnerAccount } from "./navigation.js";
 import { NumberCard } from "./NumberCard.jsx";
@@ -690,9 +691,13 @@ export function mountSalesCommission(
       sales.map((sale) => [
         sale.agentName + " (" + sale.agentId + ")",
         [sale.project, sale.block].filter(Boolean).join(" / "),
-        [sale.plotNumber, sale.area ? sale.area + " sq ft" : ""]
-          .filter(Boolean)
-          .join(" / "),
+        cell(
+          <>
+            {[sale.plotNumber, sale.area ? sale.area + " sq ft" : ""].filter(Boolean).join(" / ")}
+            <EditSizeButton id={sale.plotId} />
+          </>,
+          sale.plotNumber,
+        ),
         [sale.customer, sale.customerContact].filter(Boolean).join(" · "),
         sale.bookedDate,
         sale.soldDate,

@@ -7,6 +7,7 @@ import { RegistrationPicker } from "./registrationControls.jsx";
 import { EmiPlan } from "./EmiPlan.jsx";
 import { PaymentProof, ProofButton } from "./UpiProof.jsx";
 import { ReceiptButton } from "./Receipts.jsx";
+import { printStatement } from "./statement.js";
 import { state } from "./state.js";
 import { esc } from "./session.js";
 import {
@@ -365,6 +366,9 @@ function Registration() {
                 Allotment
               </button>
               <ReceiptButton record={record} />
+              <button type="button" className="btn btn-soft btn-small" onClick={() => printStatement([record])}>
+                Statement
+              </button>
               <button
                 className="btn btn-soft btn-small"
                 data-action="payment-noc"

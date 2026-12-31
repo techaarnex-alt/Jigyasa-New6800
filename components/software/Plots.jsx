@@ -1,4 +1,5 @@
 import { PagedTable } from "./Paged.jsx";
+import { EditSizeButton } from "./PlotSizeDialog.jsx";
 import { NumberCard } from "./NumberCard.jsx";
 import { isCornerPlot, plotSides } from "./PlotCards.jsx";
 import { useState } from "react";
@@ -21,7 +22,6 @@ const plotStatuses = [
   "Booked",
   "Sold",
   "Hold",
-  "Free",
   "Cancelled",
 ];
 
@@ -36,9 +36,7 @@ const plotViews = [
   ["add-plot", "Add plot"],
   ["available", "Available plot"],
   ["booked", "Booked plot"],
-  ["sold", "Sold plot"],
   ["hold", "Hold plot"],
-  ["free", "Free plot"],
   ["cancelled", "Cancelled plot"],
 ];
 
@@ -127,7 +125,7 @@ function plotArea(data) {
 // Shown when the mouse is over a plot in the plot map and in Registration.
 function plotTip(data) {
   const area = plotArea(data);
-  const size = [plotSides(data), area && `${area.toLocaleString("en-IN")} sq ft`].filter(Boolean).join(" = ");
+  const size = [plotSides(data), area && `${area.toLocaleString("en-IN")} sq ft`].filter(Boolean).join(" · ");
   return `Plot ${data.number} · ${normalizePlotStatus(data.status)}\nSize: ${size || "not entered"}${isCornerPlot(data) ? "\nCorner plot" : ""}${plotFinancials(data).plcPercent ? `\nPLC ${plotFinancials(data).plcPercent}%` : ""}`;
 }
 
@@ -361,9 +359,7 @@ function plotTabs() {
                   [
                     "available",
                     "booked",
-                    "sold",
                     "hold",
-                    "free",
                     "cancelled",
                   ].includes(view)
                     ? "status-tab"
@@ -556,7 +552,7 @@ function PlotOverview() {
         <p>
           Create the project first, add its blocks, and then enter one or more
           plots. Every saved plot can be reviewed by availability, booking,
-          sold, hold, free, or cancelled status.
+          hold, or cancelled status.
         </p>
         <div className="insight-grid">
           {[
@@ -863,8 +859,10 @@ function PlotDetailsFields({
   statuses = plotStatuses,
   notesName = "notes",
 }) {
+  // "Free" is no longer offered, but a plot saved with it keeps it until it is changed.
+  const current = normalizePlotStatus(data.status);
   const statusOptions = staffList(
-    statuses.map((status) => (
+    [...statuses, ...(statuses.includes(current) || current === "Available" ? [] : [current])].map((status) => (
       <option
         value={staffText(status)}
         {...staffAttributes(
@@ -916,7 +914,7 @@ function PlotDetailsFields({
             min="0.01"
             step="0.01"
             defaultValue={asText(data.width || "")}
-            required={requiresSize}
+            aria-label="Plot width in ft"
             data-plot-size=""
             data-plot-finance-input=""
           />
@@ -927,7 +925,7 @@ function PlotDetailsFields({
             min="0.01"
             step="0.01"
             defaultValue={asText(data.height || "")}
-            required={requiresSize}
+            aria-label="Plot height in ft"
             data-plot-size=""
             data-plot-finance-input=""
           />
@@ -936,8 +934,9 @@ function PlotDetailsFields({
       {staffChild(
         plotField("Plot area in sq ft", "area", plotArea(data) || "", {
           type: "number",
-          readonly: true,
-          attrs: " data-plot-area",
+          required: requiresSize,
+          placeholder: "Width × height, or type the area",
+          attrs: ' min="0.01" step="any" data-plot-finance-input',
         }),
       )}
       {staffChild(plotSelect("Type", "type", typeOptions, data.type))}
@@ -1157,7 +1156,7 @@ function PlotForm({ single = false }) {
       };
   const editing = Boolean(selected);
   const hasProjects = plotProjects().length > 0;
-  const requiresSize = single || Boolean(data.width && data.height);
+  const requiresSize = single || plotArea(data) > 0;
   const quantity = editing || single ? "1" : data.quantity || "1";
   return (
     <section className="plot-form-layout">
@@ -1444,6 +1443,7 @@ function PlotTable({ kind, records }) {
             {staffChild(area ? `${esc(area)} sq ft` : "—")}
             {plotSides(data) && <small className="cell-sub">{plotSides(data)}</small>}
             {isCornerPlot(data) && <small className="cell-sub">Corner plot</small>}
+            <EditSizeButton id={record.id} />
           </td>
           <td>{staffChild(plotMoney(data.rate))}</td>
           <td>

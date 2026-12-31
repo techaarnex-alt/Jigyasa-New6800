@@ -65,29 +65,29 @@ function bookings({ cancelled = false } = {}) {
 // Every payment saved outside the Daybook and Expenses sections.
 function moneyRows(commission) {
   const rows = [];
-  const add = (source, date, party, moneyIn, moneyOut, mode, reference) => {
+  const add = (source, date, party, moneyIn, moneyOut, mode, reference, bookingId = "") => {
     if (moneyIn || moneyOut)
-      rows.push({ source, date, party, in: moneyIn, out: moneyOut, mode: mode || "", reference: reference || "" });
+      rows.push({ source, date, party, in: moneyIn, out: moneyOut, mode: mode || "", reference: reference || "", bookingId });
   };
   // Later payments entered in Registration > Receipt.
   const addPayments = ({ record, name, where }) => {
     for (const payment of record.payments || [])
-      add("Plot payment", payment.date, name, num(payment.amount), 0, payment.mode, payment.reference || where);
+      add("Plot payment", payment.date, name, num(payment.amount), 0, payment.mode, payment.reference || where, record.id);
     return (record.payments || []).reduce((sum, payment) => sum + num(payment.amount), 0);
   };
   for (const item of bookings()) {
-    add("Plot booking", item.date, item.name, num(item.data.bookingAmount), 0, item.data.paymentMode, item.where);
+    add("Plot booking", item.date, item.name, num(item.data.bookingAmount), 0, item.data.paymentMode, item.where, item.record.id);
     addPayments(item);
   }
   for (const item of bookings({ cancelled: true })) {
     const cancellation = item.record.cancellation;
     const booked = Math.min(num(item.data.bookingAmount), item.received);
-    add("Plot booking", item.date, item.name, booked, 0, item.data.paymentMode, item.where);
-    add("Plot booking · later payments", cancellation.date, item.name, item.received - booked - addPayments(item), 0, "", item.where);
+    add("Plot booking", item.date, item.name, booked, 0, item.data.paymentMode, item.where, item.record.id);
+    add("Plot booking · later payments", cancellation.date, item.name, item.received - booked - addPayments(item), 0, "", item.where, item.record.id);
     for (const entry of cancellation.settlements) {
       const refund = entry.type === "refund";
       add(refund ? "Cancellation refund" : "Cancellation charge", entry.date, item.name,
-        refund ? 0 : num(entry.amount), refund ? num(entry.amount) : 0, entry.mode, entry.reference || item.where);
+        refund ? 0 : num(entry.amount), refund ? num(entry.amount) : 0, entry.mode, entry.reference || item.where, item.record.id);
     }
   }
   for (const record of of("investor-fund-ledger")) {

@@ -297,6 +297,7 @@ async function saveExpense() {
     date: raw.date,
     employee: raw.employee,
     category: raw.category,
+    entryType: raw.entryType,
     project: raw.project,
     workLocation: raw.project,
     travelFrom: raw.travelFrom,

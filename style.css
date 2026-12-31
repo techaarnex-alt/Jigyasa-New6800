@@ -3344,6 +3344,49 @@ textarea:focus {
 }
 /* End staff print */
 
+/* Staff print: statement */
+@scope (html[data-print-document="statement"]) {
+  @page { size: A4 portrait; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #111; background: #fff; font: 12px/1.45 Calibri, Carlito, Arial, sans-serif; }
+  .statement { max-width: 186mm; margin: 0 auto; }
+  .statement + .statement { break-before: page; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 8px; border-bottom: 2px solid #10532a; }
+  .logo { display: flex; align-items: center; gap: 8px; }
+  .logo > span { position: relative; width: 34px; height: 78px; overflow: hidden; }
+  .logo img { position: absolute; width: 140px; height: auto; max-width: none; left: -53px; top: -30px; }
+  .logo strong { display: block; font-size: 21px; line-height: 1.1; }
+  .logo small { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; }
+  .meta { max-width: 330px; text-align: right; }
+  h1 { margin: 12px 0 0; text-align: center; font-size: 17px; letter-spacing: 0.6px; }
+  h2 { margin: 12px 0 5px; font-size: 14px; break-after: avoid; }
+  p { margin: 6px 0; }
+  .asof { margin: 2px 0 12px; text-align: center; }
+  .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  dl { display: grid; grid-template-columns: 92px 1fr; gap: 3px 8px; align-content: start; margin: 0; }
+  dt { font-weight: 700; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); margin: 14px 0 6px; border: 1.5px solid #111; break-inside: avoid; }
+  .summary div { padding: 8px 12px; }
+  .summary div + div { border-left: 1.5px solid #111; }
+  .summary span { display: block; }
+  .summary strong { font-size: 18px; }
+  .summary .in strong { color: #10532a; }
+  .summary .left strong, .late { color: #a32020; }
+  table { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; }
+  tfoot { display: table-row-group; }
+  tr { break-inside: avoid; }
+  th, td { padding: 3px 6px; border: 1px solid #777; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  th { background: #e6f0e8; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .num { text-align: right; white-space: nowrap; }
+  tfoot td { font-weight: 700; }
+  .signs { display: flex; justify-content: space-between; margin-top: 8px; text-align: center; font-weight: 700; break-inside: avoid; }
+  .signs span { display: block; width: 190px; height: 44px; margin: 0 auto 4px; border-bottom: 1px solid #111; }
+  footer { margin-top: 8px; text-align: center; font-size: 11px; }
+}
+/* End staff print */
+
 /* Staff print: record */
 @scope (html[data-print-document="record"]) {
   body {
@@ -3950,3 +3993,17 @@ button.number-row:hover { background: #fff9e8; border-color: #e8ae2c; }
 .booking-request-strip:hover { background: #ffebb3; }
 .booking-request-strip span { flex: 1 1 200px; min-width: 0; color: #4d3f16; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
 .nav-count { flex: none; min-width: 22px; padding: 2px 7px; border-radius: 999px; background: #a32020; color: #fff; font-size: 12px; font-weight: 700; line-height: 1.5; text-align: center; }
+
+/* Edit plot size, from wherever a plot's size is shown. */
+.plot-size-button { display: block; margin-top: 6px; white-space: nowrap; }
+.plot-card-cell { display: flex; flex-direction: column; min-width: 0; }
+.plot-card-cell .pb-plot { flex: 1; }
+.booking-price-plot { align-items: center; }
+.booking-price-plot .plot-size-button { margin: 0 0 0 auto; }
+.plot-size-dialog .hint { margin: 8px 0 0; }
+.plot-size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.plot-size-price { margin: 14px 0 0; color: var(--heading); font-size: 14px; }
+
+/* Accounts Summary > Client Statement: find a client, then one of their plots. */
+.statement-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; margin-bottom: 18px; }
+.statement-results { margin-bottom: 18px; }

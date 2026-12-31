@@ -296,19 +296,6 @@ const modules = [
     ],
   },
   {
-    number: 22,
-    id: "vehicle-management",
-    label: "Vehicle Management",
-    eyebrow: "VEHICLE MANAGEMENT",
-    description:
-      "Track company vehicles, registration details, assignments, and service status.",
-    titleLabel: "Vehicle / registration number",
-    contactLabel: "Driver / responsible person",
-    referenceLabel: "Route / service reference",
-    amountLabel: "Cost / mileage",
-    statuses: ["Available", "On duty", "In service", "Inactive"],
-  },
-  {
     number: 24,
     id: "visitor-management",
     label: "Visitor Management",
@@ -467,6 +454,8 @@ for (const [id, config] of Object.entries({
   ...operations,
   ...operationReports,
 })) {
+  // Vehicle pages are switched off. Entries saved earlier stay in the data and in the accounts.
+  if (id === "vehicle-ledger") continue;
   modules.push({
     id,
     label: config.label,
@@ -561,8 +550,6 @@ const moduleGroups = [
       "hr",
       "attendance",
       "attendance-request",
-      "vehicle-management",
-      "vehicle-ledger",
       "task-management",
       "visitor-management",
       "follow-up",

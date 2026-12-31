@@ -31,6 +31,8 @@ import {
 } from "./viewProps.jsx";
 import { api, showNotice } from "./session.js";
 import { state } from "./state.js";
+import { EditSizeButton } from "./PlotSizeDialog.jsx";
+import { areaOfSides, checkedSize } from "./plotSize.js";
 import { StaffLayout } from "./Layout.jsx";
 import { renderApp } from "./screens.jsx";
 
@@ -59,6 +61,8 @@ function Pictorial() {
   const inProject = plots.filter((plot) => !project || plot.project === project);
   const counts = {};
   for (const plot of inProject) counts[plot.status] = (counts[plot.status] || 0) + 1;
+  // Sold and Free are listed only while a plot still has that status, so no plot is ever unexplained.
+  const statuses = plotCardStatuses.filter((name) => !["Sold", "Free"].includes(name) || counts[name] || name === status);
   return (
     <section className="panel plot-inventory">
       <div className="panel-head">
@@ -70,12 +74,12 @@ function Pictorial() {
           </select>
           <select aria-label="Plot status" value={status} onChange={(event) => setStatus(event.target.value)}>
             <option value="">All statuses</option>
-            {plotCardStatuses.map((name) => <option key={name}>{name}</option>)}
+            {statuses.map((name) => <option key={name}>{name}</option>)}
           </select>
         </div>
       </div>
       <div className="panel-body">
-        <PlotLegend counts={counts} />
+        <PlotLegend counts={counts} statuses={statuses} />
         {names.filter((name) => !project || name === project).map((name) => {
           const own = plots.filter((plot) => plot.project === name);
           const blocks = [
@@ -111,8 +115,8 @@ function Pictorial() {
                     {shown.length ? (
                       <div className="pb-plots">
                         {shown.map((plot) => (
+                          <div className="plot-card-cell" key={plot.id}>
                           <PlotCard
-                            key={plot.id}
                             project={name}
                             block={block}
                             number={plot.number}
@@ -125,6 +129,8 @@ function Pictorial() {
                             data-id={plot.id}
                             data-entity="plot"
                           />
+                          <EditSizeButton id={plot.id} />
+                          </div>
                         ))}
                       </div>
                     ) : (
@@ -157,7 +163,7 @@ function PlotManagement() {
   if (state.plotView === "create-single") content = <PlotForm single={true} />;
   if (state.plotView === "add-plot") content = <PlotForm single={false} />;
   if (
-    ["available", "booked", "sold", "hold", "free", "cancelled"].includes(
+    ["available", "booked", "hold", "cancelled"].includes(
       state.plotView,
     )
   )
@@ -310,11 +316,7 @@ function buildBatchPlots(raw, project, block) {
 
 function buildPlotEntries(raw, quantity) {
   if (!quantity) return [];
-  const width = Number(raw.width),
-    height = Number(raw.height),
-    area = width * height;
-  if ((raw.width || raw.height) && !(width > 0 && height > 0 && Number.isFinite(area)))
-    throw new Error("Enter both a valid plot width and height.");
+  const { width, height, area } = checkedSize(raw);
   if (raw.corner === "Yes" && !(raw.plc === "Yes" && Number(raw.plcPercent) > 0))
     throw new Error("Enter the PLC percentage for the corner plot.");
   const status = normalizePlotStatus(raw.status);
@@ -343,7 +345,7 @@ function buildPlotEntries(raw, quantity) {
     : {};
   const financial = plotFinancials({
     ...raw,
-    area: area ? String(area) : "",
+    area,
     commissionSource: previous.commissionSource,
   });
   return numbers.map((number) => ({
@@ -352,9 +354,9 @@ function buildPlotEntries(raw, quantity) {
     project: raw.project,
     block,
     number,
-    width: raw.width,
-    height: raw.height,
-    area: area ? String(area) : "",
+    width,
+    height,
+    area,
     type: raw.type,
     facing: String(raw.facing || "").trim(),
     quantity: "1",
@@ -392,13 +394,15 @@ async function savePlots() {
   const [{ block, status, number: firstNumber }] = plots;
   state.selectedId = "";
   state.plotContext = { project: raw.project, block };
-  state.plotView = status.toLowerCase();
-  state.plotSearch = quantity === 1 ? firstNumber : "";
+  // Sold plots have no list of their own; they are shown among the plot cards.
+  const listed = plotViews.some(([view]) => view === status.toLowerCase());
+  state.plotView = listed ? status.toLowerCase() : "pictorial";
+  state.plotSearch = listed && quantity === 1 ? firstNumber : "";
   renderApp();
   showNotice(
     editing
-      ? "Plot updated and moved to its status list."
-      : `${quantity} plot${quantity === 1 ? "" : "s"} added successfully and shown in ${status.toLowerCase()} plots.`,
+      ? listed ? "Plot updated and moved to its status list." : "Plot updated. It is shown among the plot cards."
+      : `${quantity} plot${quantity === 1 ? "" : "s"} added successfully and shown ${listed ? `in ${status.toLowerCase()} plots` : "among the plot cards"}.`,
   );
 }
 
@@ -408,7 +412,11 @@ function refreshPlotBlockOptions(project) {
   replaceOptions(select, plotBlockOptions(project, ""));
 }
 
+// Changing a side works out the area again; the area can then be corrected by hand.
 function updatePlotArea(form) {
+  const { width, height, area } = form.elements;
+  const total = areaOfSides(width.value, height.value);
+  if (total) area.value = total;
   updatePlotFinancials(form);
 }
 
@@ -427,9 +435,7 @@ function updatePlotFinancials(form, changed) {
   if (changed?.name === "plcPercent" && Number(changed.value) > 0) form.elements.plc.value = "Yes";
   if (changed?.name === "plc" && changed.value === "No") form.elements.plcPercent.value = "";
   const raw = Object.fromEntries(new FormData(form));
-  const financial = plotFinancials({ ...raw, area: "" });
-  const area = form.querySelector("[data-plot-area]");
-  if (area) area.value = financial.area > 0 ? financial.area : "";
+  const financial = plotFinancials(raw);
   const plcAmount = form.querySelector("[data-plot-plc-amount]");
   if (plcAmount) plcAmount.value = plcAmountText(financial);
   form.querySelectorAll("[data-plot-calculation]").forEach((field) => {

@@ -4,6 +4,7 @@ import { attachEvents } from "./events.jsx";
 import { attachSurface } from "./surface.js";
 import { boot } from "./boot.js";
 import { AmountEditDialog } from "./AmountEditDialog.jsx";
+import { PlotSizeDialog } from "./PlotSizeDialog.jsx";
 import { attachAmountEditing } from "./amountEditing.js";
 import { api } from "./session.js";
 import { attachLiveUpdates } from "./liveUpdates.js";
@@ -49,6 +50,7 @@ export default function StaffSoftware() {
         <Fragment key={screen.revision}>{screen.content}</Fragment>
       </div>
       <AmountEditDialog />
+      <PlotSizeDialog />
       <div
         id="notice"
         className={

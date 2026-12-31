@@ -7,7 +7,7 @@ import { state } from "./state.js";
 import { moneyValue, formatMoney, insightCard } from "./Dashboard.jsx";
 import { asText, staffChild, staffList } from "./viewProps.jsx";
 import { StaffLayout } from "./Layout.jsx";
-import { specialField, specialSelect } from "./Daybook.jsx";
+import { EntryTypeField, specialField, specialSelect } from "./Daybook.jsx";
 
 const expensePrefix = "EXPENSE_ENTRY:";
 
@@ -16,6 +16,7 @@ function expenseData(record) {
     date: todayInputValue(),
     employee: record?.contact || "",
     category: record?.status || "Project expense",
+    entryType: "Payment", // or "Receipt" for money received back
     project: record?.reference || "",
     workLocation: "",
     travelFrom: "",
@@ -38,6 +39,10 @@ function expenseData(record) {
   return fallback;
 }
 
+// Money received back lowers the expense totals.
+const isCredit = (data) => data.entryType === "Receipt";
+const netExpense = (data) => (isCredit(data) ? -1 : 1) * moneyValue(data.amount);
+
 function expenseRecords() {
   return state.records
     .filter((record) => record.module === "expenses")
@@ -50,7 +55,7 @@ function expenseTotals(records = expenseRecords()) {
   return records.reduce(
     (totals, record) => {
       const data = expenseData(record),
-        amount = moneyValue(data.amount);
+        amount = netExpense(data);
       totals.total += amount;
       if (data.category === "Project expense") totals.project += amount;
       else totals.other += amount;
@@ -82,7 +87,7 @@ function expenseItem(record) {
     record,
     title: data.employee || record.title,
     info: [data.category, data.project || data.workLocation],
-    value: formatMoney(moneyValue(data.amount)),
+    value: (isCredit(data) ? "Credit " : "") + formatMoney(moneyValue(data.amount)),
     status: data.paymentMode,
     date: showDate(data.date),
   };
@@ -109,7 +114,8 @@ function expenseRows(records, editable = false) {
           </td>
           <td>{asText(data.vehicle || "—")}</td>
           <td>{asText(data.hotel || "—")}</td>
-          <td>{staffChild(formatMoney(moneyValue(data.amount)))}</td>
+          <td>{isCredit(data) ? "—" : formatMoney(moneyValue(data.amount))}</td>
+          <td>{isCredit(data) ? formatMoney(moneyValue(data.amount)) : "—"}</td>
           <td>{asText(data.paymentMode)}</td>
           {staffChild(
             editable ? (
@@ -154,7 +160,7 @@ function Expenses() {
         </div>
       </section>
       {staffChild(expenseCutout(totals))}
-      {totals.other > 0 && (
+      {Object.keys(totals.byCategory).some((category) => category !== "Project expense") && (
         <section className="insight-grid expense-categories">
           {Object.entries(totals.byCategory)
             .filter(([category]) => category !== "Project expense")
@@ -258,6 +264,7 @@ function Expenses() {
                   placeholder: "0",
                 }),
               )}
+              <EntryTypeField selected={data.entryType} />
               {staffChild(
                 specialSelect(
                   "Payment mode",
@@ -311,6 +318,10 @@ function Expenses() {
               <strong>Other expenses:</strong>
               {" employee travel, fuel, hotel, food, office, and other costs."}
             </li>
+            <li>
+              <strong>Debit / Credit:</strong>
+              {" an expense is saved as Debit (Dr). Choose Credit (Cr) only when money comes back."}
+            </li>
             <li>Account and Admin users can add and review these records.</li>
           </ul>
         </aside>
@@ -345,7 +356,8 @@ function Expenses() {
                   <th>From → to</th>
                   <th>Vehicle</th>
                   <th>{"Hotel / stay"}</th>
-                  <th>Amount</th>
+                  <th>Debit (Dr)</th>
+                  <th>Credit (Cr)</th>
                   <th>Mode</th>
                   <th>Edit</th>
                 </tr>
@@ -354,7 +366,7 @@ function Expenses() {
                 {staffChild(
                   rows || (
                     <tr>
-                      <td colSpan="11" className="empty">
+                      <td colSpan="12" className="empty">
                         No expense records saved yet.
                       </td>
                     </tr>

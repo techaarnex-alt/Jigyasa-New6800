@@ -39,10 +39,10 @@ export function plotSummary(plot) {
 export const byPlotNumber = (a, b) =>
   String(a.number).localeCompare(String(b.number), undefined, { numeric: true });
 
-export function PlotLegend({ counts }) {
+export function PlotLegend({ counts, statuses = plotCardStatuses }) {
   return (
     <div className="pb-legend">
-      {plotCardStatuses.map((status) => (
+      {statuses.map((status) => (
         <span key={status}>
           <i className={"pb-dot " + status.toLowerCase()} />
           {status}

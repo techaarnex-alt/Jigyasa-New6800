@@ -7,6 +7,7 @@ import { showDate } from "./cellValue.jsx";
 import { useState } from "react";
 import { bookings } from "./LinkedData.jsx";
 import { emiSchedule, rupees } from "./emi.js";
+import { printStatement } from "./statement.js";
 import { CancellationPage } from "./CancellationPage.jsx";
 
 const num = (value) => Number(String(value ?? "").replace(/[^\d.-]/g, "")) || 0;
@@ -14,7 +15,7 @@ const today = () => new Date().toLocaleDateString("en-CA");
 export { showDate };
 
 // Money received after the booking amount is set against the oldest instalments first.
-function position(item) {
+export function position(item) {
   const plan = item.data.paymentPlan === "Installments" ? emiSchedule(item.data) : null;
   const status = !item.total ? "Price not set" : item.balance <= 0 ? "Cleared" : "Due";
   const booked = Math.min(num(item.data.bookingAmount), item.received);
@@ -39,7 +40,7 @@ function position(item) {
 
 export const Badge = ({ text }) => <span className={"ledger-badge " + text.toLowerCase().replace(/\s+/g, "-")}>{text}</span>;
 
-export function Table({ title, note, columns, rows, empty }) {
+export function Table({ title, note, columns, rows, empty, action }) {
   return (
     <section className="panel linked-panel">
       <div className="panel-head">
@@ -47,6 +48,7 @@ export function Table({ title, note, columns, rows, empty }) {
           <h2>{title}</h2>
           {note ? <div className="hint">{note}</div> : null}
         </div>
+        {action}
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
@@ -160,8 +162,13 @@ export function BuyerLedger() {
       </section>
       <Table
         title="Payments by buyer and plot"
+        action={buyer && shown.length ? (
+          <button type="button" className="btn btn-gold btn-small" onClick={() => printStatement(shown.map((item) => item.record))}>
+            {shown.length > 1 ? "Print statement (all plots)" : "Print statement"}
+          </button>
+        ) : null}
         note={buyer ? "" : "Click a buyer’s name to see the payment details."}
-        columns={["Buyer", "Plot", "Booking date", "Plot value", "Received", "Balance", "Status", "Next EMI date", "Amount to pay"]}
+        columns={["Buyer", "Plot", "Booking date", "Plot value", "Received", "Balance", "Status", "Next EMI date", "Amount to pay", "Statement"]}
         rows={shown.map((item) => [
           <button type="button" className="ledger-name" onClick={() => setBuyer(item.key)}>{item.name}</button>,
           item.where,
@@ -175,6 +182,7 @@ export function BuyerLedger() {
           </>,
           showDate(item.nextDate),
           item.toPay ? rupees(item.toPay) : "",
+          <button type="button" className="btn btn-outline btn-small" onClick={() => printStatement([item.record])}>Print</button>,
         ])}
         empty="No bookings yet. A booking saved in Registration appears here."
       />

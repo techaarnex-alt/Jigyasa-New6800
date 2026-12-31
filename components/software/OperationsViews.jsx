@@ -221,6 +221,12 @@ export function renderOperations(module, state, isAdmin, esc, today) {
     (record) => record.module === module && record.id === state.selectedId,
   );
   const values = operationValues(selected);
+  // Vehicles are no longer kept, so drivers show one only if it was saved earlier.
+  const fields = definition.fields.filter(
+    (item) =>
+      item.link !== "vehicle-management" ||
+      records.some((record) => operationValues(record)[item.name]),
+  );
   const attendance = module === "attendance-request";
   const canEdit = (record) =>
     record.module === module &&
@@ -254,7 +260,7 @@ export function renderOperations(module, state, isAdmin, esc, today) {
     attendance && isAdmin
       ? ""
       : staffList(
-          definition.fields.map((item) => (
+          fields.map((item) => (
             <Field
               field={item}
               value={
@@ -311,7 +317,7 @@ export function renderOperations(module, state, isAdmin, esc, today) {
   ) : (
     ""
   );
-  const columns = definition.fields.filter(
+  const columns = fields.filter(
     (item) => item.type !== "textarea" || attendance,
   );
   const display = (item, value) => {

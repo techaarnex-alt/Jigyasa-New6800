@@ -27,6 +27,13 @@ export function RegistrationPicker({ initial }) {
   );
 }
 
+// Shows a plot's new size and price without clearing the booking being filled in.
+export function refreshRegistrationPicker(form) {
+  const { project, block, plotNumber } = Object.fromEntries(new FormData(form));
+  form.dispatchEvent(new CustomEvent(pickerEvent, { detail: { project, block, plotNumber } }));
+  form.dispatchEvent(new Event(plotChosenEvent));
+}
+
 export function updateRegistrationPicker(form, project, block) {
   if (block === null) {
     const select = form.querySelector("[data-registration-block]");

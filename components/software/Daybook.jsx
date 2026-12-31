@@ -89,6 +89,34 @@ function specialSelect(label, name, values, selected = "", options = {}) {
   );
 }
 
+// Saved as "Payment" and "Receipt"; shown to staff as Dr and Cr.
+const entryTypeLabels = { Payment: "Debit (Dr) · money paid", Receipt: "Credit (Cr) · money received" };
+
+// Money that normally goes out, so a new entry starts as a debit. Credit can still be chosen.
+const paidCategories = new Set([
+  "Office Expenses Ledger",
+  "Employee Salary",
+  "Kisan Payment",
+  "Partner Advanced",
+  "Vehicle Payment",
+  "Driver Payment",
+]);
+
+// With nothing selected, Dr or Cr has to be chosen before the entry can be saved.
+function EntryTypeField({ selected = "" }) {
+  return (
+    <label className="plot-field">
+      <span>Debit / Credit (Dr / Cr)</span>
+      <select name="entryType" defaultValue={selected} required>
+        {!selected && <option value="" disabled>Select Dr or Cr</option>}
+        {Object.entries(entryTypeLabels).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function daybookData(record) {
   const fallback = {
     date: todayInputValue(),
@@ -200,12 +228,13 @@ function DaybookForm() {
               ),
             )}
             {staffChild(
-              specialSelect(
-                "Entry type",
-                "entryType",
-                ["Receipt", "Payment"],
-                data.entryType,
-              ),
+              <EntryTypeField
+                selected={
+                  selected
+                    ? data.entryType
+                    : state.daybookEntryType || (paidCategories.has(category) ? "Payment" : "")
+                }
+              />,
             )}
             {staffChild(
               specialField(
@@ -220,7 +249,7 @@ function DaybookForm() {
                 ? specialSelect(
                     "Ledger section",
                     "categoryDisplay",
-                    daybookViews.slice(0).map(([, label]) => label),
+                    [...new Set([...daybookViews.map(([, label]) => label), category])],
                     category,
                   )
                 : "",
@@ -255,7 +284,7 @@ function DaybookForm() {
         </p>
         <ul>
           <li>Choose the exact payment mode for each entry.</li>
-          <li>Receipts and payments remain separately marked.</li>
+          <li>Choose Debit (Dr) for money paid and Credit (Cr) for money received. Expense entries start as Debit.</li>
           <li>Saved entries appear in their matching ledger.</li>
         </ul>
       </aside>
@@ -753,7 +782,7 @@ function ledgerEntryData(record) {
       party: expense.employee,
       amount: expense.amount,
       mode: expense.paymentMode,
-      entryType: "Payment",
+      entryType: expense.entryType,
       category: expense.category,
       project: expense.project,
       reference: expense.reference,
@@ -860,7 +889,7 @@ function FinanceLedger({ view }) {
             Payment history by selected dates and payment mode.
             {staffChild(
               isBoth
-                ? " Expense records are included as debit (Dr) entries."
+                ? " Expenses are included as debit (Dr) entries, and money received back as credit (Cr)."
                 : "",
             )}
           </div>
@@ -1115,7 +1144,8 @@ function OfficeExpenses() {
           </td>
           <td>{asText(data.project || "—")}</td>
           <td>{asText(data.party || "—")}</td>
-          <td>{daybookMoney(moneyValue(data.amount))}</td>
+          <td>{daybookMoney(data.entryType === "Receipt" ? 0 : moneyValue(data.amount))}</td>
+          <td>{daybookMoney(data.entryType === "Receipt" ? moneyValue(data.amount) : 0)}</td>
           <td>{asText(data.description || "—")}</td>
           <td>{asText(showDate(data.date) || "—")}</td>
           <td>{asText(data.mode || "—")}</td>
@@ -1165,7 +1195,8 @@ function OfficeExpenses() {
                 <th>Office Expenses</th>
                 <th>Project</th>
                 <th>Payment To</th>
-                <th>Amount</th>
+                <th>Debit Amount</th>
+                <th>Credit Amount</th>
                 <th>Description</th>
                 <th>Receive</th>
                 <th>Mode</th>
@@ -1176,7 +1207,7 @@ function OfficeExpenses() {
               {staffChild(
                 rows || (
                   <tr>
-                    <td colSpan="9" className="empty">
+                    <td colSpan="10" className="empty">
                       No office-expense entries found.
                     </td>
                   </tr>
@@ -1248,6 +1279,7 @@ function PartnerAdvanced() {
             className="btn btn-danger"
             data-action="daybook-new-entry"
             data-category="Partner Advanced"
+            data-entry-type="Receipt"
           >
             Received
           </button>
@@ -1408,6 +1440,7 @@ function DaybookManagement() {
 }
 
 export {
+  EntryTypeField,
   specialField,
   specialSelect,
   DaybookManagement,

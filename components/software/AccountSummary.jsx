@@ -14,6 +14,7 @@ import { StaffLayout } from "./Layout.jsx";
 import { daybookData } from "./Daybook.jsx";
 import { expenseData } from "./Reports.jsx";
 import { moneyRows, bookings } from "./LinkedData.jsx";
+import { printStatement } from "./statement.js";
 import { emiSchedule, rupees, monthName } from "./emi.js";
 
 const views = [
@@ -42,7 +43,7 @@ function entries(commission) {
       const amount = num(data.amount);
       if (!amount) continue;
       rows.push({ source: `Expense · ${data.category}`, date: String(data.date || "").slice(0, 10),
-        party: data.employee || data.project, in: 0, out: amount, mode: data.paymentMode, reference: data.reference });
+        party: data.employee || data.project, in: data.entryType === "Receipt" ? amount : 0, out: data.entryType === "Receipt" ? 0 : amount, mode: data.paymentMode, reference: data.reference });
     }
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date));
@@ -86,7 +87,7 @@ function download(name, columns, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function Table({ title, note, columns, rows, empty, file, raw }) {
+function Table({ title, note, columns, rows, empty, file, raw, action }) {
   return (
     <section className="panel linked-panel">
       <div className="panel-head">
@@ -94,11 +95,14 @@ function Table({ title, note, columns, rows, empty, file, raw }) {
           <h2>{title}</h2>
           {note ? <div className="hint">{note}</div> : null}
         </div>
-        {file && rows.length ? (
-          <button type="button" className="btn btn-soft btn-small no-print" onClick={() => download(file, columns, raw || rows)}>
-            Download Excel (CSV)
-          </button>
-        ) : null}
+        <div className="action-row no-print">
+          {action}
+          {file && rows.length ? (
+            <button type="button" className="btn btn-soft btn-small" onClick={() => download(file, columns, raw || rows)}>
+              Download Excel (CSV)
+            </button>
+          ) : null}
+        </div>
       </div>
       <div className="panel-body">
         <div className="plot-table-wrap">
@@ -178,10 +182,41 @@ const nameKey = (name) => String(name || "").trim().replace(/\s+/g, " ").toLower
 
 function Statement({ rows }) {
   const [chosen, setChosen] = useState("");
+  const [plot, setPlot] = useState("");
+  const [query, setQuery] = useState("");
+  // Every booking, cancelled ones last.
+  const byPlot = (a, b) => a.where.localeCompare(b.where, undefined, { numeric: true });
+  const all = [...bookings().sort(byPlot), ...bookings({ cancelled: true }).sort(byPlot)];
   const names = new Map();
-  for (const row of rows) if (nameKey(row.party)) names.set(nameKey(row.party), String(row.party).trim());
+  for (const name of [...rows.map((row) => row.party), ...all.map((item) => item.name)])
+    if (nameKey(name)) names.set(nameKey(name), String(name).trim());
   const list = [...names].sort((a, b) => a[1].localeCompare(b[1]));
-  const found = rows.filter((row) => chosen && nameKey(row.party) === chosen).reverse();
+  const plotLabel = (item) => item.where + (item.record.cancellation ? " (cancelled)" : "");
+  const choose = (name, plotId = "") => {
+    setChosen(name);
+    setPlot(plotId);
+    setQuery("");
+  };
+
+  // Search finds each plot of a client on its own line, and also people without a plot.
+  // "plot 2" means exactly plot 2, not plot 23 or a mobile number with a 2 in it.
+  const plotNumber = /\bplot\s*([\w-]*\d[\w-]*)/i.exec(query)?.[1].toLowerCase();
+  const terms = query.toLowerCase().replace(/\bplot\s*[\w-]*\d[\w-]*/, " ").split(/\s+/).filter(Boolean);
+  const searching = query.trim() !== "";
+  const matches = (...details) => terms.every((term) => details.join(" ").toLowerCase().includes(term));
+  const withPlot = new Set(all.map((item) => nameKey(item.name)));
+  const results = searching ? [
+    ...all.filter((item) => (!plotNumber || String(item.data.plotNumber).toLowerCase() === plotNumber) && matches(item.name, item.mobile, item.data.customerId, item.where)).map((item) => ({
+      key: item.record.id, title: item.name, info: [item.mobile, item.data.customerId].filter(Boolean).join(" / "),
+      where: plotLabel(item), pick: () => choose(nameKey(item.name), item.record.id),
+    })),
+    ...list.filter(([key, name]) => !plotNumber && !withPlot.has(key) && matches(name)).map(([key, name]) => ({ key, title: name, info: "", where: "No plot booking", pick: () => choose(key) })),
+  ] : [];
+
+  const booked = all.filter((item) => chosen && nameKey(item.name) === chosen);
+  const selected = booked.find((item) => item.record.id === plot);
+  const toPrint = selected ? [selected] : booked;
+  const found = rows.filter((row) => chosen && nameKey(row.party) === chosen && (!selected || row.bookingId === selected.record.id)).reverse();
   let running = 0;
   const lines = found.map((row) => {
     running += row.in - row.out;
@@ -190,18 +225,57 @@ function Statement({ rows }) {
   const sum = totals(found);
   return (
     <>
-      <label className="plot-field account-pick no-print">
-        <span>Choose a person or party</span>
-        <select value={chosen} onChange={(event) => setChosen(event.target.value)}>
-          <option value="">Select name</option>
-          {list.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-        </select>
-      </label>
+      <form className="statement-pick no-print" role="search" onSubmit={(event) => {
+        event.preventDefault();
+        if (results.length === 1) results[0].pick();
+      }}>
+        <label className="plot-field">
+          <span>Search client</span>
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, mobile, customer ID or plot" />
+        </label>
+        <label className="plot-field">
+          <span>Choose a person or party</span>
+          <select value={chosen} onChange={(event) => choose(event.target.value)}>
+            <option value="">Select name</option>
+            {list.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          </select>
+        </label>
+        {booked.length > 0 && (
+          <label className="plot-field">
+            <span>Plot for the statement</span>
+            <select value={selected ? plot : ""} onChange={(event) => setPlot(event.target.value)}>
+              {booked.length > 1 && <option value="">{`All plots (${booked.length})`}</option>}
+              {booked.length === 1 && <option value="">{plotLabel(booked[0])}</option>}
+              {booked.length > 1 && booked.map((item) => <option key={item.record.id} value={item.record.id}>{plotLabel(item)}</option>)}
+            </select>
+          </label>
+        )}
+      </form>
+      {searching && (
+        <div className="buyer-search-results statement-results no-print">
+          <p className="hint" role="status">{results.length ? `${results.length} found. Select the plot you want the statement for.` : "Nothing found. Try another name, mobile, customer ID or plot."}</p>
+          {results.length > 0 && <ul>
+            {results.slice(0, 20).map((item) => <li key={item.key}>
+              <div><strong>{item.title}</strong>
+                {item.info && <div className="hint">{item.info}</div>}
+                <div>{item.where}</div>
+              </div>
+              <button type="button" className="btn btn-outline btn-small" onClick={item.pick}>Select</button>
+            </li>)}
+          </ul>}
+          {results.length > 20 && <p className="hint">Showing the first 20. Type more to narrow the list.</p>}
+        </div>
+      )}
       <Table title={chosen ? `Client Statement — ${names.get(chosen) || ""}` : "Client Statement"}
-        note={chosen ? <>Received from them <StatementAmount amount={sum.in} />{" \u00b7 Paid to them "}<StatementAmount amount={sum.out} /></> : "All money received from and paid to one person, oldest first."}
+        note={chosen ? <>{selected && <>{plotLabel(selected)}<br /></>}Received from them <StatementAmount amount={sum.in} />{" \u00b7 Paid to them "}<StatementAmount amount={sum.out} /></> : "All money received from and paid to one person, oldest first."}
+        action={toPrint.length ? (
+          <button type="button" className="btn btn-gold btn-small" onClick={() => printStatement(toPrint.map((item) => item.record))}>
+            {toPrint.length > 1 ? `Print all ${toPrint.length} plots` : "Print statement"}
+          </button>
+        ) : null}
         file="client-statement" columns={["Date", "From section", "Mode", "Reference", "Money in", "Money out", "Net so far"]}
         rows={lines.map((line) => [...line.slice(0, 4), money(line[4]), money(line[5]), rupees(line[6])])} raw={lines}
-        empty={chosen ? "No entries for this name in the chosen dates." : "Choose a name above."} />
+        empty={chosen ? "No entries here in the chosen dates." : "Search or choose a name above."} />
     </>
   );
 }
