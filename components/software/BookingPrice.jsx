@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { bookingPrice } from "../../features/erp-core/booking-price.js";
+import { bookingPrice, developmentRate, plotDevelopment } from "../../features/erp-core/booking-price.js";
 import { EditSizeButton } from "./PlotSizeDialog.jsx";
 import { rupees } from "./emi.js";
 import { isCornerPlot, plotSides } from "./PlotCards.jsx";
@@ -37,6 +37,7 @@ export function withPlc(booking) {
 export function BookingPrice({ initial, existing }) {
   const target = useRef(null);
   const filled = useRef("");
+  const filledDevelopment = useRef("");
   const [plot, setPlot] = useState(null);
   const [values, setValues] = useState(() =>
     Object.fromEntries(watched.map((name) => [name, String(initial[name] || "")])),
@@ -58,6 +59,10 @@ export function BookingPrice({ initial, existing }) {
         const basic = chosen ? plotFinancials(chosen).basicValue : 0;
         field.value = filled.current = basic ? String(Math.round(basic * 100) / 100) : "";
       }
+      // Development charges follow the plot's area, unless the user has changed or cleared them.
+      const development = form.elements.developmentCharges;
+      if (development.value === filledDevelopment.current)
+        development.value = filledDevelopment.current = chosen ? String(plotDevelopment(plotArea(chosen)) || "") : "";
       // PLC belongs to the plot, so each plot brings its own; it can then be changed here.
       form.elements.plcPercent.value = plotPlc(chosen);
     };
@@ -114,6 +119,9 @@ export function BookingPrice({ initial, existing }) {
           defaultValue={initial.developmentCharges || ""}
           placeholder="Leave blank if not applicable"
         />
+        <small className="field-help">
+          {area ? `${rupees(developmentRate)} × ${area.toLocaleString("en-IN")} sq ft = ${rupees(plotDevelopment(area))}` : `${rupees(developmentRate)} per sq ft of the plot`}
+        </small>
       </label>
       </div>
       {price ? (

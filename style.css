@@ -3913,7 +3913,7 @@ textarea:focus {
 .pb-plot > .pb-corner { padding: 4px 8px; border-radius: 6px; background: #fff0c4; color: #7a5200; font-weight: 700; }
 .pb-plot { align-content: start; }
 .pb-plot .pb-badge { align-self: end; }
-.booking-price-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+.booking-price-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; align-items: start; }
 .booking-price .amount-edit-control { grid-column: 1 / -1; }
 
 /* Account > Project Income Report, and expense totals by category. */

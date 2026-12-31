@@ -6,6 +6,10 @@ const amount = value => {
 };
 const rupees = value => Math.round(value * 100) / 100;
 
+// Development charges filled in for a new booking, in rupees per sq ft of the plot.
+export const developmentRate = 50;
+export const plotDevelopment = area => rupees(amount(area) * developmentRate);
+
 export function bookingPrice({ basicPrice, plcPercent, developmentCharges }) {
   const basic = rupees(amount(basicPrice));
   const plc = rupees(basic * amount(plcPercent) / 100);

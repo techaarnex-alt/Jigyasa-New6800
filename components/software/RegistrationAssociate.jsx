@@ -38,7 +38,7 @@ export function RegistrationAssociate({ bookingId, partnerId = "" }) {
         ) : (
           <>
             <option value="">
-              {error || (!options ? "Loading partners…" : "No partner")}
+              {error || (!options ? "Loading partners…" : "By company")}
             </option>
             {options?.agents.map((associate) => (
               <option value={associate.id} key={associate.id}>
