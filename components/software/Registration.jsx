@@ -588,7 +588,7 @@ function Registration() {
                     { full: true },
                   ),
                 )}
-                <EmiPlan initial={data} existing={Boolean(selected)} />
+                <EmiPlan initial={data} />
                 {staffChild(
                   registrationChoice(
                     "Mode of payment",
