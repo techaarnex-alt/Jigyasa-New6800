@@ -3914,6 +3914,9 @@ textarea:focus {
 .pb-plot { align-content: start; }
 .pb-plot .pb-badge { align-self: end; }
 .booking-price-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; align-items: start; }
+.booking-development { display: grid; gap: 8px; }
+.booking-development-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.booking-development-toggle input[type="checkbox"] { appearance: auto; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; flex: none; }
 .booking-price .amount-edit-control { grid-column: 1 / -1; }
 .registration-partner { display: grid; gap: 12px; grid-column: 1 / -1; min-width: 0; }
 

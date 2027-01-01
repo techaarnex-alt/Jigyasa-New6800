@@ -52,7 +52,7 @@ function statementPage(record) {
   const list = statementRows(payments);
   const item = cancellation ? null : bookings().find((booking) => booking.record.id === record.id);
   const emi = item && position(item);
-  const unpaid = emi?.status === "Due" ? emi.rows.filter((row) => row.left > 0) : [];
+  const monthsRemaining = emi?.rows.filter((row) => row.left > 0).length;
   const plc = data.totalPrice ? moneyValue(data.plcAmount) || 0 : plotFinancials(plot).plcAmount || 0;
   const development = data.totalPrice ? moneyValue(data.developmentCharges) || 0 : 0;
   const area = plotArea(plot);
@@ -86,10 +86,7 @@ function statementPage(record) {
       list.length ? `<tfoot><tr><td colspan="6">Total received</td><td class="num">${esc(money(received))}</td><td class="num">${total && !cancellation ? esc(balance ? money(balance) : "Nil") : "—"}</td></tr></tfoot>` : "")}
     <p class="words"><b>Received in words:</b> ${esc(words(received))}${total && !cancellation ? `<br><b>Balance in words:</b> ${esc(balance ? words(balance) : "Nil. Full payment received.")}` : ""}</p>
     ${cancellation ? cancelledPart(cancellation) : ""}
-    ${unpaid.length ? `<h2>EMI still to be paid</h2>
-      <p>${emi.rows.length - unpaid.length} of ${emi.rows.length} EMI fully paid.${emi.overdue > 0 ? ` <b class="late">Overdue: ${esc(money(emi.overdue))}</b>` : ""}</p>
-      ${table([["EMI no."], ["Due date"], ["EMI amount", "num"], ["Paid", "num"], ["Left", "num"], ["Status"]],
-        unpaid.map((row) => [row.number, date(row.due), money(row.amount), row.paid ? money(row.paid) : "", money(row.left), row.state]))}` : ""}
+    ${emi?.plan ? `<p><b>EMI months remaining:</b> ${monthsRemaining} of ${emi.rows.length}</p>` : ""}
     <div class="signs"><div><span></span>Client signature</div><div><span></span>For ${company.brand}<br>Authorised signatory</div></div>
     <footer>Cheque payments are subject to realisation. Please tell our office about any difference in this statement.</footer>
   </main>`;

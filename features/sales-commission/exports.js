@@ -88,7 +88,7 @@ export function printSalesReport(report) {
   }).join("")}</tr>`;
   popup.document.write(`<!doctype html><html lang="en"><meta charset="utf-8"><title>${xml(report.title)}</title>
     <style>${salesReportStyles}</style><h1>${xml(report.title)}</h1>
-    <p>Jigyasa Group Of Companies</p><table><thead>${row(report.columns,"th")}</thead><tbody>${report.rows.map(item=>row(item,"td")).join("")}</tbody></table></html>`);
+    <p>Jgyasa Enterprises</p><table><thead>${row(report.columns,"th")}</thead><tbody>${report.rows.map(item=>row(item,"td")).join("")}</tbody></table></html>`);
   popup.document.close();
   popup.focus();
   popup.print();
@@ -144,7 +144,7 @@ export async function exportSalesPdf(report, filename = "sales-commission.pdf") 
     ctx.fillStyle="#fff"; ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.fillStyle="#093b24"; ctx.font="bold 38px Arial";
     paint(ctx,report.title,50,73,canvas.width-100);
-    ctx.font="22px Arial"; ctx.fillText("Jigyasa Group Of Companies",50,112);
+    ctx.font="22px Arial"; ctx.fillText("Jgyasa Enterprises",50,112);
     ctx.fillStyle = "#e8f2e9"; ctx.fillRect(50,134,canvas.width-100,32);
     ctx.fillStyle = "#172b22"; ctx.font = "bold 17px Arial";
     report.columns.forEach((value,index) => paint(ctx,value,56+index*width,158,width-12));

@@ -9,8 +9,8 @@ import { eReceiptStyles } from "./printStyles.js";
 import { fitOnePage } from "./printFit.js";
 
 export const company = {
-  brand: "Jigyasa Infratech Pvt. Ltd.",
-  legalName: "JIGYASA INFRATECH (OPC) PRIVATE LIMITED",
+  brand: "Jgyasa Enterprises",
+  legalName: "Jgyasa Enterprises",
   receiptPhone: "+91-9918304444",
   address: "Sector 14/105 Vrindavan Yojan Telibagh Lucknow 226029",
   email: "info@jigyasainfratech.com",
@@ -111,7 +111,7 @@ export function printReceipt(record, paymentId, popup) {
       <li>This is merely a receipt against the cheque/draft/pay order received by the company based on information furnished by the applicant in the application and the allotment pursuant thereto is purely provisional and does not entitle the applicant to claim any right, title or interest of any nature whatsoever over the land/property.</li>
       <li>In case the cheque comprising booking amount is dishonored due to any reason whatsoever the applicant shall be deemed to be null and void and the allotment, if any, shall stand automatically cancelled/revoked/withdrawn without any notice to the applicant.</li>
       <li>This is computer generated receipt. No stamp required.</li></ol>
-    <div class="sign">JIGYASA INFRATECH (OPC) PVT. LTD.<span></span><b>(AUTHORIZED SIGNATORY)</b></div><hr>
+    <div class="sign">Jgyasa Enterprises<span></span><b>(AUTHORIZED SIGNATORY)</b></div><hr>
     <footer><b>Head Office:-</b> ${company.address}<br><b>Email:-</b> ${company.email}, <b>Website:-</b> ${company.website}<br><b>Contact No:-</b> ${company.phone}</footer>
   </main></body></html>`);
   popup.document.close();

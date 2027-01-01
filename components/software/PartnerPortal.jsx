@@ -1748,7 +1748,7 @@ function downloadPartnerTransactionPdf(id) {
   }
   popup.document.open();
   popup.document.write(
-    `<!doctype html><html><head><meta charset="utf-8"><title>Brokerage TDS Voucher ${esc(record.id)}</title><style>${recordStyles}</style></head><body><header class="head"><div class="brand">JIGYASA GROUP OF COMPANIES</div><h1 class="title">Brokerage Payment & TDS Voucher</h1><div class="sub">Generated ${esc(new Date().toLocaleString("en-IN"))} · Fixed TDS rate: ${brokerageTdsPercent}%</div></header><table><tbody>${rows}</tbody></table><footer class="foot">This voucher records the 5% TDS deduction from the gross brokerage. In the print dialog, choose “Save as PDF” to download it.</footer></body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8"><title>Brokerage TDS Voucher ${esc(record.id)}</title><style>${recordStyles}</style></head><body><header class="head"><div class="brand">Jgyasa Enterprises</div><h1 class="title">Brokerage Payment & TDS Voucher</h1><div class="sub">Generated ${esc(new Date().toLocaleString("en-IN"))} · Fixed TDS rate: ${brokerageTdsPercent}%</div></header><table><tbody>${rows}</tbody></table><footer class="foot">This voucher records the 5% TDS deduction from the gross brokerage. In the print dialog, choose “Save as PDF” to download it.</footer></body></html>`,
   );
   popup.document.close();
   popup.focus();

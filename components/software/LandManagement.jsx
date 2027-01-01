@@ -468,7 +468,7 @@ function downloadKisanPdf(id, targetWindow = null) {
   }
   popup.document.open();
   popup.document.write(
-    `<!doctype html><html><head><meta charset="utf-8"><title>Kisan Profile ${esc(data.name || record.id)}</title><style>${recordStyles}</style></head><body><header class="head"><div class="brand">JIGYASA GROUP OF COMPANIES</div><h1 class="title">Kisan Profile</h1><div class="sub">Complete Kisan registration details · Generated ${esc(new Date().toLocaleString("en-IN"))}</div></header><table><tbody>${rows}</tbody></table><footer class="foot">This document is generated from the saved Kisan profile. In the print dialog, choose “Save as PDF” to download it.</footer></body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8"><title>Kisan Profile ${esc(data.name || record.id)}</title><style>${recordStyles}</style></head><body><header class="head"><div class="brand">Jgyasa Enterprises</div><h1 class="title">Kisan Profile</h1><div class="sub">Complete Kisan registration details · Generated ${esc(new Date().toLocaleString("en-IN"))}</div></header><table><tbody>${rows}</tbody></table><footer class="foot">This document is generated from the saved Kisan profile. In the print dialog, choose “Save as PDF” to download it.</footer></body></html>`,
   );
   popup.document.close();
   popup.focus();

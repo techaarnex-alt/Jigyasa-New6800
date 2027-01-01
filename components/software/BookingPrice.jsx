@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { bookingPrice, developmentRate, plotDevelopment, priceAtRate } from "../../features/erp-core/booking-price.js";
+import { bookingPrice, developmentRate, priceAtRate } from "../../features/erp-core/booking-price.js";
 import { EditSizeButton } from "./PlotSizeDialog.jsx";
 import { rupees } from "./emi.js";
 import { isCornerPlot, plotSides } from "./PlotCards.jsx";
@@ -38,13 +38,20 @@ export function BookingPrice({ initial, existing }) {
   const target = useRef(null);
   const filled = useRef("");
   const rateField = useRef(null);
-  const filledDevelopment = useRef("");
+  const developmentChanged = useRef(false);
   const [plot, setPlot] = useState(() => findPlot(initial));
   const [values, setValues] = useState(() =>
-    Object.fromEntries(watched.map((name) => [name, String(initial[name] || "")])),
+    Object.fromEntries(watched.map((name) => [name, String(name === "developmentCharges" && !existing ? "" : initial[name] || "")])),
   );
 
   const area = plot ? plotArea(plot) : 0;
+  const savedDevelopment = existing ? Number(initial.developmentCharges) : 0;
+  const [developmentEnabled, setDevelopmentEnabled] = useState(savedDevelopment > 0);
+  const [savedDevelopmentRate] = useState(() =>
+    savedDevelopment > 0 && area && savedDevelopment !== priceAtRate(developmentRate, area)
+      ? Number((savedDevelopment / area).toFixed(6))
+      : "",
+  );
   // Without a size there is nothing to multiply the rate by, so the price itself is asked for.
   const byRate = area > 0 || (!plot && !existing);
   const savedBasic = Number(initial.basicPrice) || "";
@@ -61,9 +68,22 @@ export function BookingPrice({ initial, existing }) {
       const data = new FormData(form);
       setValues(Object.fromEntries(watched.map((name) => [name, String(data.get(name) || "")])));
     };
+    const updateDevelopment = (chosen) => {
+      const enabled = form.elements.includeDevelopment.checked;
+      const customRate = form.elements.customDevelopmentRate.value;
+      const amount = enabled && chosen ? priceAtRate(customRate || developmentRate, plotArea(chosen)) : 0;
+      form.elements.developmentCharges.value = amount || "";
+    };
+    const toggleDevelopment = (event) => {
+      if (!["includeDevelopment", "customDevelopmentRate"].includes(event.target.name)) return;
+      setDevelopmentEnabled(form.elements.includeDevelopment.checked);
+      developmentChanged.current = true;
+      updateDevelopment(findPlot(Object.fromEntries(new FormData(form))));
+    };
     const choose = () => {
       const chosen = findPlot(Object.fromEntries(new FormData(form)));
       setPlot(chosen);
+      if (developmentChanged.current) updateDevelopment(chosen);
       if (existing) return;
       // The plot's own rate is filled in, and never replaces a rate typed by the user.
       const field = form.elements.ratePerSqft;
@@ -76,21 +96,19 @@ export function BookingPrice({ initial, existing }) {
           field.value = filled.current = chosen && plotFinancials(chosen).rate ? String(plotFinancials(chosen).rate) : "";
         form.elements.basicPrice.value = (chosen && priceAtRate(field.value, plotArea(chosen))) || "";
       }
-      // Development charges follow the plot's area, unless the user has changed or cleared them.
-      const development = form.elements.developmentCharges;
-      if (development.value === filledDevelopment.current)
-        development.value = filledDevelopment.current = chosen ? String(plotDevelopment(plotArea(chosen)) || "") : "";
       // PLC belongs to the plot, so each plot brings its own; it can then be changed here.
       form.elements.plcPercent.value = plotPlc(chosen);
     };
     choose();
     form.addEventListener(plotChosenEvent, choose);
     form.addEventListener("input", priceFromRate, true);
+    form.addEventListener("input", toggleDevelopment, true);
     form.addEventListener("input", read);
     form.addEventListener("change", read);
     return () => {
       form.removeEventListener(plotChosenEvent, choose);
       form.removeEventListener("input", priceFromRate, true);
+      form.removeEventListener("input", toggleDevelopment, true);
       form.removeEventListener("input", read);
       form.removeEventListener("change", read);
     };
@@ -155,20 +173,36 @@ export function BookingPrice({ initial, existing }) {
           placeholder="Leave blank if not applicable"
         />
       </label>
-      <label className="registration-field">
-        <span>Development charges (optional)</span>
+      <div className="booking-development">
+        <label className="booking-development-toggle">
+          <input name="includeDevelopment" type="checkbox" defaultChecked={savedDevelopment > 0} />
+          <span>Add development charges</span>
+        </label>
+        <label className="registration-field" style={developmentEnabled ? undefined : { display: "none" }}>
+          <span>Rate per sq ft</span>
+          <input
+            name="customDevelopmentRate"
+            type="number"
+            min="0.01"
+            step="any"
+            disabled={!developmentEnabled}
+            defaultValue={savedDevelopmentRate}
+            placeholder={String(developmentRate)}
+          />
+          <small className="field-help">
+            {rupees(developmentRate)} per sq ft when blank.
+            {!area && " Select a plot with a saved size."}
+          </small>
+        </label>
         <input
           name="developmentCharges"
           type="number"
-          min="0"
-          step="0.01"
-          defaultValue={initial.developmentCharges || ""}
-          placeholder="Leave blank if not applicable"
+          hidden
+          readOnly
+          tabIndex={-1}
+          defaultValue={savedDevelopment || ""}
         />
-        <small className="field-help">
-          {area ? `${rupees(developmentRate)} × ${area.toLocaleString("en-IN")} sq ft = ${rupees(plotDevelopment(area))}` : `${rupees(developmentRate)} per sq ft of the plot`}
-        </small>
-      </label>
+      </div>
       </div>
       {price ? (
         <dl className="booking-price-total" aria-live="polite">

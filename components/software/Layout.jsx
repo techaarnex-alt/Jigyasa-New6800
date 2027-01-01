@@ -105,9 +105,7 @@ function StaffSidebar() {
           <StaffLogo />
         </span>
         <span>
-          <span className="brand-name">Jigyasa Group Of Companies</span>
-          <br />
-          <span className="brand-tag">Jigyasa Infra Pvt Ltd</span>
+          <span className="brand-name">Jgyasa Enterprises</span>
         </span>
       </a>
       <nav ref={navigation} className="modulebar" aria-label="Software modules">
@@ -151,7 +149,7 @@ function StaffHeader() {
     ? "Jigyasa Accounts Portal"
     : isPartner()
       ? "Aarnex InfraTech Portal"
-      : "Jigyasa Group Of Companies Staff Software";
+      : "Jgyasa Enterprises Staff Software";
 
   return (
     <header className="appbar">

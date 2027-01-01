@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { PagedTable } from "./Paged.jsx";
 import { showDate } from "./cellValue.jsx";
 import { PrintMoney } from "./PrintMoney.jsx";
@@ -841,19 +842,80 @@ function financeRows(records) {
   };
 }
 
+const financeLedgerModes = {
+  "cash-ledger": ["Cash"],
+  "bank-ledger": ["Bank"],
+  "both-ledger": ["Cash", "Bank", "UPI"],
+};
+
+function LedgerSummary() {
+  const [selected, setSelected] = useState("all");
+  const entries = daybookRecords().map(daybookData);
+  const expenses = expenseRecords().map(expenseData);
+  const ledgerEntries = {
+    ...Object.fromEntries(
+      Object.entries(financeLedgerModes).map(([view, modes]) => [
+        view,
+        entries.filter((entry) => modes.includes(entry.mode)),
+      ]),
+    ),
+    "cheque-ledger": entries.filter((entry) => entry.mode === "Cheque"),
+    "office-expenses": entries.filter((entry) => entry.category === "Office Expenses Ledger"),
+    "partner-advance": entries.filter((entry) => entry.category === "Partner Advanced"),
+  };
+  ledgerEntries["both-ledger"].push(
+    ...expenses.filter((entry) => financeLedgerModes["both-ledger"].includes(entry.paymentMode)),
+  );
+  ledgerEntries["office-expenses"].push(
+    ...expenses.filter((entry) => entry.category === "Office expense"),
+  );
+  const ledgers = daybookViews.filter(([view]) => Object.hasOwn(ledgerEntries, view));
+  const visibleLedgers = selected === "all" ? ledgers : ledgers.filter(([view]) => view === selected);
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>Ledger Summary</h2>
+          <div className="hint">All-time receipts by ledger. Some ledgers include the same entries.</div>
+        </div>
+        <label className="plot-field">
+          <span>Select ledger</span>
+          <select value={selected} onChange={(event) => setSelected(event.target.value)}>
+            <option value="all">All Ledgers</option>
+            {ledgers.map(([view, label]) => (
+              <option key={view} value={view}>{label}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="panel-body">
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">Ledger</th><th scope="col">Received Amount</th></tr>
+            </thead>
+            <tbody>
+              {visibleLedgers.map(([view, label]) => {
+                const total = ledgerEntries[view].reduce(
+                  (sum, entry) => sum + (entry.entryType === "Receipt" ? moneyValue(entry.amount) : 0),
+                  0,
+                );
+                return (
+                  <tr key={view}><td>{label}</td><td>{daybookMoney(total)}</td></tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function FinanceLedger({ view }) {
-  const modes = {
-      "cash-ledger": ["Cash"],
-      "bank-ledger": ["Bank"],
-      "both-ledger": ["Cash", "Bank", "UPI"],
-    },
-    labels = {
-      "cash-ledger": "Cash Ledger",
-      "bank-ledger": "Bank Ledger",
-      "both-ledger": "Both Ledger",
-    };
   const daybook = filteredDaybookRecords((data) =>
-    modes[view].includes(data.mode),
+    financeLedgerModes[view].includes(data.mode),
   );
   const expenses =
     view === "both-ledger"
@@ -870,7 +932,7 @@ function FinanceLedger({ view }) {
               .join(" ")
               .toLowerCase();
           return (
-            modes[view].includes(data.paymentMode) &&
+            financeLedgerModes[view].includes(data.paymentMode) &&
             (!filter.query || text.includes(filter.query.toLowerCase())) &&
             (!filter.from || data.date >= filter.from) &&
             (!filter.to || data.date <= filter.to)
@@ -884,7 +946,7 @@ function FinanceLedger({ view }) {
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>{staffChild(labels[view])}</h2>
+          <h2>{staffChild(daybookViews.find(([id]) => id === view)?.[1])}</h2>
           <div className="hint">
             Payment history by selected dates and payment mode.
             {staffChild(
@@ -1010,7 +1072,7 @@ function TodayEntry() {
           )}
         </div>
         <p className="m-0! mt-[20px]! text-center! text-(--danger)! font-bold!">
-          PARTICULAR COMPANY [ Jigyasa Infra Pvt. Ltd. ]
+          PARTICULAR COMPANY [ Jgyasa Enterprises ]
         </p>
       </div>
       <div className="panel-body">
@@ -1434,6 +1496,7 @@ function DaybookManagement() {
         </div>
       </section>
       {staffChild(daybookTabs())}
+      {state.daybookView === "today-entry" && !state.daybookEntryAdd && <LedgerSummary />}
       {staffChild(content)}
     </StaffLayout>
   );
