@@ -214,6 +214,13 @@ export function StaffLayout({ children }) {
               </span>
               <button
                 type="button"
+                className="btn btn-outline btn-small"
+                data-action="admin-partner-commission"
+              >
+                View commission details
+              </button>
+              <button
+                type="button"
                 className="btn btn-gold btn-small"
                 data-action="close-partner-account"
               >

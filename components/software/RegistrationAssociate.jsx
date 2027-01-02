@@ -30,9 +30,8 @@ function PartnerRate({ initial }) {
     else
       help = (
         <>
-          {`${rupees(values.partnerRate)} × ${area.toLocaleString("en-IN")} sq ft = ${rupees(share.total)} · `}
           <b>{`${share.percent}%`}</b>
-          {` of ${rupees(share.base)}${plc ? " (basic price + PLC)" : ""}`}
+          {" applied to customer payments as they are received."}
         </>
       );
   }

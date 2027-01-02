@@ -27,6 +27,26 @@ function client(db, role = 'Sales Agent', username = 'one') {
 const lead = (name = 'Buyer',mobile = '9876543210') => ({ action:'portal-save',section:'leads',name,mobile,project:'Park',status:'New Lead',notes:'First call',budget:'100000' });
 const booking = { action:'portal-save',section:'bookings',name:'Buyer',mobile:'9876543210',plotId:'plot',bookingAmount:'1000',plan:'Full Payment',paymentMode:'Cash',discount:'0' };
 
+test('a co-partner earns commission at their own rate on an assigned booking', async () => {
+  const db = fixture();
+  const admin = client(db, 'Admin');
+  db.salesCommission.agents[1].rate = 700;
+  const profile = { action:'edit-agent', id:'a', name:'One', mobile:'9876543210',
+    joined:'2026-01-01', sponsorId:'b', rate:'5' };
+  assert.equal((await admin(profile)).status, 200);
+  assert.equal((await admin({ ...profile, id:'b', sponsorId:'a' })).status, 409);
+  assert.equal(db.salesCommission.agents[0].sponsorId, 'b');
+  db.records.push({ id:'booking', module:'registration', status:'Sold',
+    notes:'REGISTRATION_FORM:' + JSON.stringify({ project:'Park', block:'A', plotNumber:'1', totalPrice:'100000', bookingAmount:'66000' }) });
+  sales.assignRegistrationSale(db, 'booking', 'a', { username:'admin' });
+  const result = await admin();
+  assert.equal(result.body.assignments[0].agentId, 'a');
+  assert.equal(result.body.assignments[0].rate, 500);
+  assert.equal(result.body.assignments[0].commissionBase, 6600000);
+  assert.equal(result.body.assignments[0].earned, 330000);
+  assert.equal((await client(db, 'Sales Agent', 'two')()).body.assignments.length, 0);
+});
+
 test('partner sees only assigned inventory and masked bank details',async () => {
   const result = await client(fixture())();
   assert.equal(result.status,200);

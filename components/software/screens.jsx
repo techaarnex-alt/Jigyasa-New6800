@@ -53,6 +53,7 @@ function renderApp({ keep = false } = {}) {
         {state.user?.role === "Sales Agent" || salesSection === "portal-control" ? <Suspense fallback={<div className="panel panel-body" role="status">Loading partner portal…</div>}><PartnerBusinessPortal section={state.user?.role === "Sales Agent" && salesSection === "reports" ? "earnings" : salesSection} admin={isAdmin()} api={api} notify={showNotice} /></Suspense> : <SalesCommission
           section={salesSection}
           admin={isAdmin()}
+          selectedPartnerId={salesSection === "agents" ? state.selectedId : ""}
           api={api}
           notify={showNotice}
         />}

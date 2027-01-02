@@ -133,6 +133,7 @@ test("an open partner account shows the partner's menu, blocks changes and resto
     });
     const html = renderToStaticMarkup(screen);
     assert.ok(html.includes("You are viewing Test Partner"));
+    assert.ok(html.includes('data-action="admin-partner-commission"'));
     assert.ok(html.includes('data-module="sales-commission-leads"'));
     assert.ok(!html.includes('data-module="sales-commission-wallet"'));
     assert.ok(!html.includes('data-action="logout"'));
@@ -145,6 +146,15 @@ test("an open partner account shows the partner's menu, blocks changes and resto
     navigation.closePartnerAccount();
     assert.equal(state.user, admin);
     assert.equal(state.active, "sales-commission-agents");
+    assert.equal(view.viewingPartner(), false);
+    await openPartnerAccount("SA-1", async () => ({
+      agents: [{ id: "SA-1", name: "Test Partner", username: "TP1" }],
+      portal: { permissions: ["leads"] },
+    }));
+    navigation.closePartnerAccount({ commission: true });
+    assert.equal(state.user, admin);
+    assert.equal(state.active, "sales-commission-agents");
+    assert.equal(state.selectedId, "SA-1");
     assert.equal(view.viewingPartner(), false);
   } finally {
     state.viewAs = null;

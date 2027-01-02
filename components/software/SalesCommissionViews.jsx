@@ -35,7 +35,7 @@ import portalConfig from "../../features/sales-commission/partner-portal.json";
 
 export const salesSections = {
   overview: "Overview",
-  agents: "Sales Partners",
+  agents: "Partners & Co Partners",
   tasks: "Partner Tasks",
   create: "Create Partner Account",
   tracking: "Plot Sales Tracking",
@@ -595,7 +595,7 @@ function filterForm(filters, agents, report = "") {
   );
 }
 
-function profileFields(agent, settings) {
+function profileFields(agent, { agents, settings }) {
   const effective =
     agent?.rate == null ? percent(settings.defaultRate) : percent(agent.rate);
   return staffList([
@@ -621,6 +621,12 @@ function profileFields(agent, settings) {
       ["Sales Partner", "Broker", "Channel Partner"],
       agent?.designation,
     ),
+    select("Parent partner", "sponsorId", [
+      ["", "None (independent partner)"],
+      ...agents
+        .filter((partner) => partner.id !== agent?.id)
+        .map((partner) => [partner.id, partner.name + " (" + partner.id + ")"]),
+    ], agent?.sponsorId ?? ""),
     field(
       "Commission percentage",
       "rate",
@@ -645,12 +651,12 @@ function profileFields(agent, settings) {
 
 export function mountSalesCommission(
   root,
-  { section, admin, api, notify, renderContent, signal },
+  { section, admin, selectedPartnerId, api, notify, renderContent, signal },
 ) {
   const state = {
     data: null,
     tables: {},
-    profile: "",
+    profile: selectedPartnerId || "",
     assignment: "",
     settlement: "",
     dialog: null,
@@ -678,11 +684,12 @@ export function mountSalesCommission(
         "Refunds",
         "Sale value",
         "Development charges",
-        "Received",
+        "Customer paid",
+        "Commission base",
         "Outstanding",
         "Rate",
-        "Generated",
-        "Paid",
+        "Commission earned",
+        "Commission paid",
         "Pending",
         "Sale status",
         "Commission status",
@@ -707,6 +714,7 @@ export function mountSalesCommission(
         monetaryCell(sale.net),
         monetaryCell(sale.developmentCharges || 0),
         monetaryCell(sale.received),
+        monetaryCell(sale.commissionBase),
         monetaryCell(sale.outstanding),
         percentageCell(sale.rate),
         monetaryCell(sale.earned),
@@ -876,7 +884,14 @@ export function mountSalesCommission(
         </dl>,
       ),
       filterForm(state.profileFilters, []),
-      performance(summary, filtered.sales),
+      panel("Sales and commission summary", staffList([
+        performance(summary, filtered.sales),
+        <dl className="sales-profile">
+          <div><dt>Booked and sold area</dt><dd>{filtered.sales.filter((sale) => sale.status !== "Cancelled").reduce((sum, sale) => sum + (Number(sale.area) || 0), 0).toLocaleString("en-IN")} sq ft</dd></div>
+          <div><dt>Customer balance</dt><dd>{money(filtered.sales.filter((sale) => sale.status !== "Cancelled").reduce((sum, sale) => sum + sale.outstanding, 0))}</dd></div>
+          <div><dt>Commission payable now</dt><dd>{money(filtered.sales.reduce((sum, sale) => sum + sale.payable, 0))}</dd></div>
+        </dl>,
+      ])),
       chart(filtered.sales, state.month),
       table(
         "project-profile",
@@ -1052,9 +1067,11 @@ export function mountSalesCommission(
         "Partner",
         "Project",
         "Plot",
+        "Customer paid",
+        "Commission base",
         "Rate",
-        "Commission",
-        "Paid",
+        "Commission earned",
+        "Commission paid",
         "Pending",
         "Payable now",
         "Recoverable",
@@ -1065,6 +1082,8 @@ export function mountSalesCommission(
         sale.agentName,
         sale.project,
         sale.plotNumber,
+        monetaryCell(sale.received),
+        monetaryCell(sale.commissionBase),
         percentageCell(sale.rate),
         monetaryCell(sale.earned),
         monetaryCell(sale.paid),
@@ -1419,7 +1438,7 @@ export function mountSalesCommission(
               "Edit partner",
               form(
                 "edit-agent",
-                profileFields(agent, data.settings),
+                profileFields(agent, data),
                 "Save profile",
                 agent.id,
               ),
@@ -1427,10 +1446,11 @@ export function mountSalesCommission(
           ])
         : table(
             "agents",
-            "Sales team",
+            "Partners & Co Partners",
             [
               "Partner",
               "Designation",
+              "Parent partner",
               "Mobile",
               "Email",
               "Rate",
@@ -1439,7 +1459,8 @@ export function mountSalesCommission(
             ],
             data.agents.map((item) => [
               item.name + " (" + item.id + ")",
-              item.designation,
+              item.sponsorId ? "Co Partner" : item.designation,
+              data.agents.find((partner) => partner.id === item.sponsorId)?.name || "",
               item.mobile,
               item.email,
               percentageCell(item.rate),
@@ -1488,7 +1509,7 @@ export function mountSalesCommission(
         form(
           "create-agent",
           staffList([
-            profileFields(null, data.settings),
+            profileFields(null, data),
             <p className="hint">
               Login ID is generated from the first and last name initials and
               the last 4 mobile digits (for example, Shivam Yadav: SY5604).

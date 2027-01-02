@@ -811,6 +811,7 @@ function attachEvents(signal) {
           }
         }
         if (type === "close-partner-account") closePartnerAccount();
+        if (type === "admin-partner-commission") closePartnerAccount({ commission: true });
         if (type === "logout") await logout();
       } catch (error) {
         showNotice(error.message, "error");

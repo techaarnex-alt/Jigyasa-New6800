@@ -54,14 +54,16 @@ test('plots, prices and new projects saved by the admin appear in the partner ac
 
 test('a partner sees only payments made to them, never the commission still due',async () => {
   const { admin,shivam,piyush,book } = await office();
-  await book('1',shivam); await book('2',shivam); await book('3',piyush);
+  const booking = await book('1',shivam); await book('2',shivam); await book('3',piyush);
   const none = await shivam.see();
   assert.equal(none.payments.length,0);
   assert.equal(none.portal.rows.length,0);
   const sale = (await admin(sales)).assignments.find(a => a.plotNumber === '1');
-  assert.equal(sale.earned,700000);
+  assert.equal(sale.earned,70000);
   await admin(sales,{ action:'commission-state',id:sale.id,decision:'Approved' });
   assert.equal((await shivam.see()).portal.rows.some(r => /approved/i.test(r.name)),false);
+  await assert.rejects(admin(sales,{ action:'payment',id:sale.id,requestId:'too-much',amount:'2500',method:'Cash',date:today() }));
+  await admin(`/api/bookings/${booking.id}/payment`,{ amount:'56000',date:today(),mode:'Cheque',reference:'CHQ1' });
   const { payment } = await admin(sales,{ action:'payment',id:sale.id,requestId:'r1',amount:'2500',method:'UPI',reference:'UPI1',date:today() });
 
   const seen = await shivam.see();
@@ -79,7 +81,7 @@ test('a partner sees only payments made to them, never the commission still due'
   await admin(sales,{ action:'reverse-payment',id:sale.id,paymentId:payment.id,requestId:'r2',reason:'Wrong account' });
   assert.equal((await shivam.see()).payments.reduce((n,p) => n + p.amount,0),0);
   const full = (await admin(sales)).assignments.find(a => a.plotNumber === '1');
-  assert.equal(full.payable,700000,'the admin still sees everything');
+  assert.equal(full.payable,462000,'later receipts accrue at the approved rate');
 });
 
 test('customer receipts, tasks, announcements and cancellation reach the partner',async () => {

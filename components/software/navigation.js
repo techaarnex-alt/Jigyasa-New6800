@@ -136,8 +136,12 @@ async function openPartnerAccount(id, api) {
   window.scrollTo(0, 0);
 }
 
-function closePartnerAccount() {
-  if (viewingPartner()) navigateTo(leavePartner());
+function closePartnerAccount({ commission = false } = {}) {
+  if (!viewingPartner()) return;
+  const { agentId } = state.viewAs;
+  const returnTo = leavePartner();
+  if (commission) navigateTo(salesModulePrefix + "agents", { selectedId: agentId });
+  else navigateTo(returnTo);
 }
 
 function visibleModules() {

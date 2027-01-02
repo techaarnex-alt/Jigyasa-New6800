@@ -3363,6 +3363,7 @@ textarea:focus {
   p { margin: 6px 0; }
   .asof { margin: 2px 0 12px; text-align: center; }
   .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .columns h2 { border-bottom: 1px solid #10532a; padding-bottom: 3px; }
   dl { display: grid; grid-template-columns: 92px 1fr; gap: 3px 8px; align-content: start; margin: 0; }
   dt { font-weight: 700; }
   dd { margin: 0; overflow-wrap: anywhere; }
@@ -3374,6 +3375,7 @@ textarea:focus {
   .summary .in strong { color: #10532a; }
   .summary .left strong, .late { color: #a32020; }
   table { width: 100%; border-collapse: collapse; }
+  .statement table { font-size: 11px; }
   thead { display: table-header-group; }
   tfoot { display: table-row-group; }
   tr { break-inside: avoid; }

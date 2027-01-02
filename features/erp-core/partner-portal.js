@@ -138,15 +138,7 @@ function apply(db, input, session, admin) {
     if (!target) fail('Partner not found.', 404);
     if (!Array.isArray(input.permissions) || input.permissions.some(p => !sections.includes(p)) || !Array.isArray(input.projects) || input.projects.some(p => typeof p !== 'string' || !plots(db).some(r => r.entity === 'project' && r.name === p))) fail('Select valid permissions and projects.');
     const sponsorId = text(input.sponsorId, 80);
-    let cursor = sponsorId;
-    const visited = new Set([target.id]);
-    while (cursor) {
-      if (visited.has(cursor)) fail('A sponsor relationship cannot contain a cycle.', 409);
-      visited.add(cursor);
-      const sponsor = data.agents.find(a => a.id === cursor);
-      if (!sponsor) fail('Sponsor not found.');
-      cursor = sponsor.sponsorId;
-    }
+    validateSponsor(data.agents, target.id, sponsorId);
     if (!['Pending', 'Verified', 'Rejected'].includes(input.kyc)) fail('Choose a valid KYC status.');
     const everyProject = [...new Set(plots(db).filter(p => p.entity === 'project').map(p => p.name))];
     const chosen = [...new Set(input.projects)];
@@ -268,4 +260,16 @@ function completeBooking(db, requestId, record, session) {
   Object.assign(row, { status: 'Registered', bookingId: record.id, updatedAt: stamp(), ...(samePlot ? {} : { response: 'Booked on ' + [b.project, b.block, 'Plot ' + b.plotNumber].filter(Boolean).join(' / ') + ' instead.' }) });
   audit(db, session, 'Partner request reviewed', row.id, before, { status: row.status, response: row.response });
 }
-export default { view, apply, sections, can, pendingBookings, completeBooking };
+function validateSponsor(agents, agentId, sponsorId) {
+  let cursor = sponsorId;
+  const visited = new Set([agentId]);
+  while (cursor) {
+    if (visited.has(cursor)) fail('A sponsor relationship cannot contain a cycle.', 409);
+    visited.add(cursor);
+    const sponsor = agents.find(agent => agent.id === cursor);
+    if (!sponsor) fail('Sponsor not found.');
+    cursor = sponsor.sponsorId;
+  }
+}
+
+export default { view, apply, sections, can, pendingBookings, completeBooking, validateSponsor };

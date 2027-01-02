@@ -85,7 +85,9 @@ function inventory(records) {
     const booked = rawStatus.some(status => /^booked$/i.test(status));
     if (!cancelled && !sold && !booked) return;
     const key = bookingId ? "booking:" + bookingId : "plot:" + plot.record.id;
-    const received = savedMoney(p.amountReceived || p.bookingAmount || booking.amountReceived || booking.bookingAmount);
+    const recordedTotal = [p.amountReceived, p.bookingAmount, booking.amountReceived].find(value => trim(value));
+    const received = recordedTotal != null ? savedMoney(recordedTotal) :
+      savedMoney(booking.bookingAmount) + (record?.payments || []).reduce((sum, payment) => sum + savedMoney(payment.amount), 0);
     // Commission is worked out on basic price + PLC. Development charges are owed by the buyer but earn none.
     const developmentCharges = booking.totalPrice ? savedMoney(booking.developmentCharges) : 0;
     const registrationTotal = booking.totalPrice ? savedMoney(booking.totalPrice) - developmentCharges : savedMoney(booking.basicPrice || p.saleValue);
@@ -158,21 +160,19 @@ function settlement(data, assignment, sources, paymentRows) {
   const base100 = source.total - discount;
   const commissionOn = value => assignment.perSqft == null ? eligibleAmount(value,chosen.rate) :
     base100 > 0 ? Math.round(perSqftAmount(assignment,source) * Math.min(1,value / base100)) : 0;
-  const currentValue = commissionOn(net);
-  const earned = assignment.approval?.amount ?? currentValue;
-  const adjusted = Math.min(earned,currentValue);
+  const commissionBase = Math.min(net, received);
+  const earned = cancelled ? 0 : commissionOn(commissionBase);
   const paid = paymentRows.reduce((sum, item) => sum + item.amount,0);
-  const eligible = !cancelled && (policy === "booking" || (policy === "sale" && source.saleStatus === "Sold") ||
+  const eligible = !cancelled && commissionBase > 0 && (policy === "booking" || (policy === "sale" && source.saleStatus === "Sold") ||
     (policy === "full-payment" && net > 0 && received >= net + developmentCharges) || (policy === "proportional" && received > 0));
-  const base = policy === "proportional" ? Math.min(net,received) : net;
-  const cap = eligible ? Math.min(earned,commissionOn(base)) : 0;
-  const pending = cancelled || assignment.state === "Rejected" ? 0 : Math.max(0,adjusted-paid);
+  const cap = eligible ? earned : 0;
+  const pending = cancelled || assignment.state === "Rejected" ? 0 : Math.max(0,earned-paid);
   const payable = assignment.approval && assignment.state === "Approved" ? Math.max(0,cap-paid) : 0;
   const status = cancelled ? "Cancelled" : assignment.state !== "Approved" ? assignment.state :
-    paid >= adjusted && adjusted > 0 ? "Fully Paid" : paid > 0 ? "Partially Paid" : "Approved";
+    paid >= earned && earned > 0 ? "Fully Paid" : paid > 0 ? "Partially Paid" : "Approved";
   return { ...assignment, ...source, source, soldDate:source.saleStatus === "Sold" ? assignment.approval?.soldDate || source.soldDate : "",
     agentName:agent?.name || "", net, developmentCharges, received, outstanding:Math.max(0,net+developmentCharges-received),
-    rate:chosen.rate, basis:chosen.basis, policy, eligible, earned, paid, pending, payable,
+    rate:chosen.rate, basis:chosen.basis, policy, eligible, commissionBase, earned, paid, pending, payable,
     recovery:Math.max(0,paid-cap), status, reason:assignment.reason || "" };
 }
 
@@ -235,9 +235,11 @@ function publicView(db, session, admin, sources) {
   };
 }
 
-function profile(input, last = {}) {
+function profile(input, agents, last = {}) {
   const designation = associateDesignation(input.designation || last.designation || designations[0]);
   if (!designations.includes(designation)) fail("Select a valid designation.");
+  const sponsorId = field(input.sponsorId ?? last.sponsorId, "Parent partner", 80);
+  partnerPortal.validateSponsor(agents, last.id, sponsorId);
   const mobile = field(input.mobile,"Mobile number",24,true);
   if (!/^\+?[\d ()-]{7,24}$/.test(mobile) || mobile.replace(/\D/g,"").length < 7) fail("Enter a valid mobile number.");
   const email = field(input.email,"Email",160);
@@ -247,7 +249,7 @@ function profile(input, last = {}) {
   const bankNumber = field(input.bankNumber,"Bank account number",30);
   if (bankNumber && !/^\d+$/.test(bankNumber)) fail("Bank account number must contain digits only.");
   return { name:field(input.name,"Full name",140,true), mobile, email, address:field(input.address,"Address",350),
-    joined:date(input.joined,"Joining date"), designation, rate:trim(input.rate) ? decimal(input.rate,"Commission rate",10000) : null,
+    joined:date(input.joined,"Joining date"), designation, sponsorId, rate:trim(input.rate) ? decimal(input.rate,"Commission rate",10000) : null,
     bankName:field(input.bankName,"Bank",120), bankNumber, holder:field(input.holder,"Account holder",140), ifsc, upi:field(input.upi,"UPI ID",120) };
 }
 
@@ -288,7 +290,7 @@ function apply(db, input, session, services, amountToken) {
     return {};
   }
   if (action === "create-agent") {
-    const values = profile(input);
+    const values = profile(input,data.agents);
     const { username, password } = partnerCredentials(values.name, values.mobile);
     if (db.users.some(user => user.username.toLowerCase() === username.toLowerCase())) fail("A partner login with these initials and mobile ending already exists.",409);
     values.mobile = password;
@@ -297,7 +299,7 @@ function apply(db, input, session, services, amountToken) {
     const agent = { ...values, id, username, active:true, createdAt:now(), secret:vault.seal(password) };
     db.users.push({ ...services.createUser({ username, name:agent.name, password, role }), salesMustChange:true });
     data.agents.unshift(agent);
-    audit(data,session,"Partner created","agent",id,null,{ username, rate:agent.rate });
+    audit(data,session,"Partner created","agent",id,null,{ username, rate:agent.rate, sponsorId:agent.sponsorId });
     return { credential:{ username, password } };
   }
   if (["edit-agent","agent-active","reset-agent"].includes(action)) {
@@ -305,10 +307,10 @@ function apply(db, input, session, services, amountToken) {
     const user = db.users.find(account => account.username === agent.username && account.role === role);
     if (!user) fail("This partner’s login account is unavailable.",409);
     if (action === "edit-agent") {
-      const before = agent.rate;
-      Object.assign(agent, profile(input,agent));
+      const before = { rate:agent.rate, sponsorId:agent.sponsorId };
+      Object.assign(agent, profile(input,data.agents,agent));
       user.name = agent.name;
-      audit(data,session,"Partner edited","agent",agent.id,{ rate:before },{ rate:agent.rate });
+      audit(data,session,"Partner edited","agent",agent.id,before,{ rate:agent.rate, sponsorId:agent.sponsorId });
       return {};
     }
     if (action === "agent-active") {

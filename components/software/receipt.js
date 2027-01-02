@@ -26,9 +26,12 @@ function bookingPlot(record, data) {
   const { cancellation } = record;
   // A cancelled booking has released its plot, so use the details kept with the cancellation.
   if (cancellation) return { plot: cancellation.plot ? plotData(cancellation.plot) : {}, total: paise(cancellation.total), received: paise(cancellation.paid) };
-  const { plot, totalAmount, receivedAmount, paymentStatus } = registrationPaymentDetails(record, data);
+  const { plot, totalAmount } = registrationPaymentDetails(record, data);
   const total = paise(totalAmount);
-  return { plot, total, received: /^fully paid$/i.test(paymentStatus) && total ? total : paise(receivedAmount) };
+  const aggregate = [plot.amountReceived, plot.bookingAmount, data.amountReceived].find(value => String(value ?? "").trim());
+  const received = aggregate != null ? paise(aggregate) :
+    paise(data.bookingAmount) + (record.payments || []).reduce((sum, item) => sum + paise(item.amount), 0);
+  return { plot, total, received };
 }
 
 function bookingReference(data) {

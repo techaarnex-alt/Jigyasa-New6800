@@ -36,7 +36,7 @@ test('the buyer owes PLC and development charges, and commission leaves developm
   assert.equal(status,200,JSON.stringify(body));
   assert.deepEqual([read(body.record).plcAmount,read(body.record).totalPrice],['10000','115000'],'the total is worked out again when saving');
   let sale = (await admin('/api/sales-commission')).body.assignments[0];
-  assert.deepEqual([sale.net,sale.developmentCharges,sale.outstanding,sale.earned],[11000000,500000,10500000,1100000]);
+  assert.deepEqual([sale.net,sale.developmentCharges,sale.outstanding,sale.earned],[11000000,500000,10500000,100000]);
   const seen = (await partner('/api/sales-commission')).body;
   assert.deepEqual([seen.portal.customers[0].total,seen.portal.customers[0].remaining,seen.assignments[0].total],[11500000,10500000,11500000]);
   assert.deepEqual((({ width,height,corner,plcPercent }) => [width,height,corner,plcPercent])(seen.portal.inventory.find(p => p.number === '1')),['25','40','Yes','10']);
@@ -80,7 +80,7 @@ test('a partner commission per sq ft gives a fixed amount and its percentage',as
   assert.equal(status,200,JSON.stringify(body));
   const sale = async () => (await admin('/api/sales-commission')).body.assignments[0];
   let now = await sale();
-  assert.deepEqual([now.perSqft,now.earned,now.rate,now.basis],[2500,2500000,2273,'₹25 per sq ft'],'₹25 × 1,000 sq ft');
+  assert.deepEqual([now.perSqft,now.earned,now.rate,now.basis],[2500,227273,2273,'₹25 per sq ft'],'the agreed per-square-foot commission accrues in proportion to receipts');
   const seen = (await partner('/api/sales-commission')).body;
   assert.equal(seen.assignments[0].commissionPercent,2273,'the partner sees their percentage on this plot');
   assert.ok(!JSON.stringify(seen).includes('perSqft'),'the partner is not shown the agreed rate');

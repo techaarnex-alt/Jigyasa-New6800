@@ -20,12 +20,14 @@ export function statementRows({ rows, total, earlier }) {
   const list = rows.map((row) => ({
     date: row.date, receiptNo: row.receiptNo, mode: row.mode, amount: Number(row.amount), paidTotal: row.paidTotal,
     detail: row.id ? "Payment received" : "Booking amount",
-    reference: [row.reference, row.bank].filter(Boolean).join(", "),
+    reference: row.reference, bank: row.bank,
+    bankDate: row.bankDate,
+    status: "Received",
   }));
   // Entered on the plot without a date, so it is shown on its own line instead of being guessed.
   if (earlier > 0) {
     const at = list[0]?.detail === "Booking amount" ? 1 : 0;
-    list.splice(at, 0, { detail: "Other payments received (date not recorded)", amount: earlier, paidTotal: earlier + (at ? list[0].paidTotal : 0) });
+    list.splice(at, 0, { detail: "Earlier payments", status: "Received", amount: earlier, paidTotal: earlier + (at ? list[0].paidTotal : 0) });
   }
   return list.map((row) => ({ ...row, balance: total ? Math.max(Math.round((total - row.paidTotal) * 100) / 100, 0) : null }));
 }
@@ -64,26 +66,26 @@ function statementPage(record) {
     <div class="meta"><b>${company.legalName}</b><br>${company.address}<br>${company.phone} · ${company.email}</div></header>
     <h1>CLIENT PAYMENT STATEMENT</h1>
     <p class="asof">Statement date: <b>${esc(date(today()))}</b></p>
-    <section class="columns">${lines([
+    <section class="columns"><div><h2>Account information</h2>${lines([
       ["Client name", data.name || record.title],
       ["Mobile", data.mobile || record.contact],
       ["Customer ID", data.customerId || data.formNumber || record.id],
       ["Address", data.address],
       ["Booking date", date(data.bookingDate)],
-    ])}${lines([
+    ])}</div><div><h2>Plot and booking details</h2>${lines([
       ["Project", data.project],
       ["Plot", [data.block && `Block ${String(data.block).replace(/^block\s+/i, "")}`, data.plotNumber && `Plot ${data.plotNumber}`].filter(Boolean).join(", ")],
       ["Size", [plotSides(plot), area && `${area.toLocaleString("en-IN")} sq ft`].filter(Boolean).join(" · ")],
       ["Payment plan", data.paymentPlan === "Installments" ? `EMI${data.emiMonths ? `, ${data.emiMonths} months` : ""}` : data.paymentPlan],
       ["Status", cancellation ? "Cancelled" : plot.status || "Booked"],
-    ])}</section>
+    ])}</div></section>
     <section class="summary">${box("Total price", total ? money(total) : "Not set")}${box("Received so far", money(received), "in")}${
       cancellation ? box("Status", "Cancelled", "left") : box("Balance left", total ? money(balance) : "—", "left")}</section>
     ${total && (plc || development) ? `<p class="breakup">Total price = Plot ${esc(money(total - plc - development))}${plc ? ` + PLC ${esc(money(plc))}` : ""}${development ? ` + Development charges ${esc(money(development))}` : ""}</p>` : ""}
-    <h2>Payments received</h2>
-    ${table([["No."], ["Date"], ["Details"], ["Receipt no."], ["Mode"], ["Cheque / UTR no."], ["Amount", "num"], ["Balance left", "num"]],
-      list.map((row, index) => [index + 1, date(row.date), row.detail, row.receiptNo, row.mode, row.reference, money(row.amount), row.balance === null || cancellation ? "" : row.balance ? money(row.balance) : "Nil"]),
-      list.length ? `<tfoot><tr><td colspan="6">Total received</td><td class="num">${esc(money(received))}</td><td class="num">${total && !cancellation ? esc(balance ? money(balance) : "Nil") : "—"}</td></tr></tfoot>` : "")}
+    <h2>Payment description</h2>
+    ${table([["Payment date"], ["Mode"], ["Cheque / UTR / reference"], ["Bank"], ["Receipt no."], ["Amount", "num"], ["Amount type"], ["Status"], ["Balance left", "num"]],
+      list.map((row) => [date(row.date || row.bankDate), row.mode, row.reference, row.bank, row.receiptNo, money(row.amount), row.detail, row.status, row.balance === null || cancellation ? "" : row.balance ? money(row.balance) : "Nil"]),
+      list.length ? `<tfoot><tr><td colspan="5">Total received</td><td class="num">${esc(money(received))}</td><td colspan="2">Balance left</td><td class="num">${total && !cancellation ? esc(balance ? money(balance) : "Nil") : "—"}</td></tr></tfoot>` : "")}
     <p class="words"><b>Received in words:</b> ${esc(words(received))}${total && !cancellation ? `<br><b>Balance in words:</b> ${esc(balance ? words(balance) : "Nil. Full payment received.")}` : ""}</p>
     ${cancellation ? cancelledPart(cancellation) : ""}
     ${emi?.plan ? `<p><b>EMI months remaining:</b> ${monthsRemaining} of ${emi.rows.length}</p>` : ""}
@@ -100,7 +102,7 @@ export function printStatement(records) {
   try {
     const pages = records.map(statementPage).join("");
     popup.document.open();
-    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Statement ${esc(records[0].title)}</title><style>${statementStyles}</style></head><body>${pages}</body></html>`);
+    popup.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Statement ${esc(records[0].title)}</title><style>${statementStyles}</style></head><body>${pages}</body></html>`);
     popup.document.close();
   } catch (error) {
     popup.close();
