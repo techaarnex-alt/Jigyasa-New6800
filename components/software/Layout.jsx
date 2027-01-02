@@ -28,7 +28,7 @@ function ModuleButton({ module }) {
   );
 }
 
-function SidebarGroup({ group, nested = false }) {
+function SidebarGroup({ group, parent = "" }) {
   const active =
     group.moduleIds.includes(state.active) ||
     group.subgroups.some((subgroup) =>
@@ -36,11 +36,11 @@ function SidebarGroup({ group, nested = false }) {
     );
   const className =
     "module-menu" +
-    (nested ? " module-menu-nested" : "") +
+    (parent ? " module-menu-nested" : "") +
     (active ? " active" : "");
 
   return (
-    <details className={className} open={active}>
+    <details className={className} name={parent ? "staff-submenu-" + parent : "staff-menu"} open={active}>
       <summary
         {...(group.opensFirst && state.active !== group.modules[0]?.id
           ? { "data-action": "switch", "data-module": group.modules[0]?.id }
@@ -71,7 +71,7 @@ function SidebarGroup({ group, nested = false }) {
           </button>
         ))}
         {group.subgroups.map((subgroup) => (
-          <SidebarGroup group={subgroup} nested key={subgroup.label} />
+          <SidebarGroup group={subgroup} parent={group.label} key={subgroup.label} />
         ))}
       </div>
     </details>

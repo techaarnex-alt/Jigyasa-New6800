@@ -32,8 +32,12 @@ test('a co-partner earns commission at their own rate on an assigned booking', a
   const admin = client(db, 'Admin');
   db.salesCommission.agents[1].rate = 700;
   const profile = { action:'edit-agent', id:'a', name:'One', mobile:'9876543210',
-    joined:'2026-01-01', sponsorId:'b', rate:'5' };
+    joined:'2026-01-01', sponsorId:'b', rate:'5', plotTarget:'12' };
+  assert.equal((await admin({ ...profile, plotTarget:'1.5' })).status, 400);
   assert.equal((await admin(profile)).status, 200);
+  const { plotTarget, ...olderProfile } = profile;
+  assert.equal((await admin(olderProfile)).status, 200);
+  assert.equal(db.salesCommission.agents[0].plotTarget, 12);
   assert.equal((await admin({ ...profile, id:'b', sponsorId:'a' })).status, 409);
   assert.equal(db.salesCommission.agents[0].sponsorId, 'b');
   db.records.push({ id:'booking', module:'registration', status:'Sold',

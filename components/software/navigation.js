@@ -34,6 +34,7 @@ function isAccount() {
 
 function canUseModule(module) {
   if (!module) return false;
+  if (module.id === "partner-payments") return isAdmin();
   const agent = state.user?.role === "Sales Agent";
   if (salesModuleIds.includes(module.id))
     return (
@@ -81,6 +82,8 @@ function permittedModule(moduleId) {
   const destination =
     moduleId === "partner-management"
       ? salesModulePrefix + "overview"
+      : moduleId === salesModulePrefix + "commissions"
+        ? salesModulePrefix + "payments"
       : moduleId === "buyers"
         ? ["customer-ledger", "customer-management"].find((id) =>
             canUseModule(modules.find((item) => item.id === id)),

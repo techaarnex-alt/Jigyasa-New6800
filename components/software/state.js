@@ -230,6 +230,12 @@ const modules = [
     statuses: ["Open"],
   },
   {
+    id: "partner-payments",
+    label: "Partner Payments",
+    eyebrow: "ACCOUNTS",
+    description: "Review commission payable, record partner payments and open vouchers.",
+  },
+  {
     number: 15,
     id: "accounts",
     label: "Accounts",
@@ -541,7 +547,7 @@ const moduleGroups = [
   { label: "Registration", moduleIds: ["registration"] },
   {
     label: "Account",
-    moduleIds: ["daybook", "expenses", "accounts", "account-summary", "report", "pending-balance-report", "notes"],
+    moduleIds: ["daybook", "expenses", "accounts", "account-summary", "partner-payments", "report", "pending-balance-report", "notes"],
   },
   { label: "Partner Management", moduleIds: salesModuleIds },
   {

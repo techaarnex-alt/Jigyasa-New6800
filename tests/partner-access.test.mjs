@@ -117,6 +117,10 @@ test("all partner business sections are reachable and individually permission co
   assert.equal(navigation.permittedModule('sales-commission-reports'),'dashboard');
   state.user = { role:'Admin' };
   assert.equal(navigation.permittedModule('sales-commission-portal-control'),'sales-commission-portal-control');
+  assert.equal(navigation.permittedModule('sales-commission-commissions'),'sales-commission-payments');
+  assert.equal(navigation.permittedModule('partner-payments'),'partner-payments');
+  state.user = { role:'Accounts' };
+  assert.equal(navigation.permittedModule('partner-payments'),'dashboard');
 });
 
 test("an open partner account shows the partner's menu, blocks changes and restores the admin", async () => {
@@ -177,27 +181,50 @@ test("the admin partners section shows account balances and keeps each payout hi
     { id: "rev-a", agentId: "a", assignmentId: sale.id, date: "2026-12-04", amount: -20000, reversalOf: "pay-a" },
     { id: "pay-b", agentId: "b", date: "2026-12-03", amount: 890000, reference: "BANK-B" },
   ];
-  const data = { agents: [agent, coPartner], assignments: [sale], payments, tasks: [], settings: { defaultRate: 0 } };
-  async function markup(selectedPartnerId) {
+  const data = { agents: [agent, coPartner], assignments: [sale], payments, tasks: [], settings: { defaultRate: 0 },
+    motivation: { text: "Keep going", day: 1, of: 30 } };
+  async function markup(selectedPartnerId, section = "agents", assignments = data.assignments, selections = []) {
     const controller = new AbortController();
     let html;
-    mountSalesCommission(root, { section: "agents", admin: true, selectedPartnerId, signal: controller.signal,
-      api: async () => data, renderContent: (content) => { html = renderToStaticMarkup(content); } });
+    mountSalesCommission(root, { section, admin: true, selectedPartnerId, signal: controller.signal,
+      api: async () => ({ ...data, assignments }), renderContent: (content) => { html = renderToStaticMarkup(content); } });
     await new Promise((resolve) => setImmediate(resolve));
+    for (const [salesForm, name, value] of selections) {
+      const event = new Event("change");
+      Object.defineProperty(event, "target", { value: { form: { dataset: { salesForm } }, name, value } });
+      root.dispatchEvent(event);
+    }
     controller.abort();
     return html;
   }
   try {
     const list = await markup("");
-    assert.match(list, /Commission remaining/);
-    assert.match(list, /₹2,300\.00/);
-    assert.match(list, /₹8,900\.00/);
-    const profile = await markup("a");
+    assert.match(list, /Keep going/);
+    assert.match(list, /Search by name, ID or mobile/);
+    assert.match(list, /Select a partner/);
+    assert.doesNotMatch(list, /Commission remaining|BANK-A|BANK-B/);
+    const profile = await markup("", "agents", data.assignments, [["select-profile", "partnerId", "a"]]);
     assert.match(profile, /Customer balance remaining<\/dt><dd>₹34,000\.00/);
     assert.match(profile, /Commission paid to partner \(net\)<\/dt><dd>₹1,000\.00/);
     assert.match(profile, /Commission remaining<\/dt><dd>₹2,300\.00/);
-    assert.match(profile, /BANK-A/);
-    assert.doesNotMatch(profile, /BANK-B/);
+    assert.doesNotMatch(profile, /BANK-A|BANK-B|Edit partner<\/h2>/);
+    const history = await markup("a", "agents", data.assignments, [["profile-section", "profileSection", "payments"]]);
+    assert.match(history, /BANK-A/);
+    assert.doesNotMatch(history, /BANK-B/);
+    assert.doesNotMatch(profile, /data-sales-action="prepare-payment"/);
+    assert.match(history, /data-sales-action="prepare-payment"/);
+    const waiting = await markup("", "payments", [{ ...sale, status: "Awaiting eligibility", payable: 0 }]);
+    assert.match(waiting, /No commission is payable now/);
+    assert.match(waiting, /Waiting for customer payment or policy milestone/);
+    assert.match(waiting, /data-sales-action="review"/);
+    const payable = await markup("", "payments");
+    assert.match(payable, /data-sales-form="payment"/);
+    assert.match(payable, /Ready for payment/);
+    assert.match(payable, /Voucher/);
+    const { moneyRows } = await vite.ssrLoadModule("/components/software/LinkedData.jsx");
+    const linked = moneyRows({ ...data, payments: [payments[0], payments[1]] })
+      .filter((row) => ["Partner commission", "Commission reversal"].includes(row.source));
+    assert.deepEqual(linked.map((row) => [row.in, row.out]), [[200, 0], [0, 1200]]);
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;

@@ -86,10 +86,10 @@ export function makeReport(data, filters, type) {
       columns=["Date","Partner","Entry","Project","Plot","Approved (₹)","Paid (₹)","Reference"];
       rows=[...approved,...paid].sort((a,b)=>a[0].localeCompare(b[0]));
     } else {
-      columns=["Date","Partner","Project","Plot","Method","Reference","Paid (₹)","Recorded by"];
+      columns=["Date","Partner","Project","Plot","Method","Reference","Gross settled (₹)","TDS (₹)","Deductions (₹)","Net paid (₹)","Recorded by"];
       rows=payments.map(payment=>{ const sale=source.get(payment.assignmentId);return [
         payment.date,paymentAgent(payment),payment.project || sale?.project,payment.plotNumber || sale?.plotNumber,
-        payment.method,payment.reference || payment.id,currency(payment.amount),payment.by
+        payment.method,payment.reference || payment.id,currency(payment.amount),currency(payment.tds),currency(payment.deduction),currency(payment.netAmount ?? payment.amount),payment.by
       ]; });
     }
   } else if (["monthly","projects","top","sales","commission"].includes(type)) {

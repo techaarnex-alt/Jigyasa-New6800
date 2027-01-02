@@ -67,7 +67,7 @@ function modeName(mode) {
   if (/cash/i.test(mode)) return "Cash";
   if (/upi/i.test(mode)) return "UPI";
   if (/cheque/i.test(mode)) return "Cheque";
-  if (/bank|rtgs|neft|transfer/i.test(mode)) return "Bank / RTGS / NEFT";
+  if (/bank|rtgs|neft|imps|transfer/i.test(mode)) return "Bank transfers";
   return "Mode not recorded";
 }
 
@@ -317,7 +317,7 @@ function Dues({ commission }) {
       <Cards items={[
         ["To receive", rupees(receivable), "Balance on all bookings", due.map((item) => dueItem(item, item.balance))],
         ["EMI overdue", rupees(overdue), "Instalments past their date", due.filter((item) => item.overdue > 0).map((item) => dueItem(item, item.overdue))],
-        ...(commission ? [["Commission to pay", rupees(payable), "Approved and due now", owed.filter((row) => row.payable > 0).map((row) => ({ title: row.name, value: rupees(row.payable) }))]] : []),
+        ...(commission ? [["Commission to pay", rupees(payable), "Eligible and due now", owed.filter((row) => row.payable > 0).map((row) => ({ title: row.name, value: rupees(row.payable) }))]] : []),
       ]} />
       <Table title="Money to receive from buyers" note="As on today. Overdue compares past EMI dates with the payment recorded on the plot."
         file="buyer-dues" columns={["Buyer", "Mobile", "Plot", "Plot value", "Received", "Balance", "Overdue", "Next EMI date"]}
@@ -326,7 +326,7 @@ function Dues({ commission }) {
         empty="No buyer owes anything right now." />
       {commission ? (
         <Table title="Commission to pay to partners" note="From Partner Management."
-          file="commission-dues" columns={["Partner", "Total pending", "Approved, due now"]}
+          file="commission-dues" columns={["Partner", "Total pending", "Due now"]}
           rows={owed.map((row) => [row.name, rupees(row.pending), rupees(row.payable)])}
           raw={owed.map((row) => [row.name, row.pending, row.payable])}
           empty="No commission is pending." />
@@ -337,18 +337,18 @@ function Dues({ commission }) {
 
 function All({ rows }) {
   const [query, setQuery] = useState("");
-  const found = rows.filter((row) => `${row.party} ${row.source} ${row.mode} ${row.reference}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const found = rows.filter((row) => `${row.party} ${row.source} ${row.mode} ${row.account || ""} ${row.reference}`.toLowerCase().includes(query.trim().toLowerCase()));
   const sum = totals(found);
   return (
     <>
       <label className="plot-field account-pick no-print">
-        <span>Search name, section, mode or reference</span>
+        <span>Search name, section, mode, ledger or reference</span>
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
       <Table title="All transactions" note={<>{found.length} entries{" \u00b7 In "}<StatementAmount amount={sum.in} />{" \u00b7 Out "}<StatementAmount amount={sum.out} /></>}
-        file="transactions" columns={["Date", "From section", "Name", "Money in", "Money out", "Mode", "Reference"]}
-        rows={found.map((row) => [row.date, row.source, row.party, money(row.in), money(row.out), row.mode, row.reference])}
-        raw={found.map((row) => [row.date, row.source, row.party, row.in, row.out, row.mode, row.reference])}
+        file="transactions" columns={["Date", "From section", "Name", "Money in", "Money out", "Mode", "Ledger", "Reference"]}
+        rows={found.map((row) => [row.date, row.source, row.party, money(row.in), money(row.out), row.mode, row.account, row.reference])}
+        raw={found.map((row) => [row.date, row.source, row.party, row.in, row.out, row.mode, row.account, row.reference])}
         empty="No entries found." />
     </>
   );
@@ -382,7 +382,10 @@ export function AccountSummary() {
             {isAdmin() ? "" : " Shows only the sections your login can open."}
           </p>
         </div>
-        <button type="button" className="btn btn-outline no-print" onClick={() => window.print()}>Print</button>
+        <div className="action-row no-print">
+          {isAdmin() && <button type="button" className="btn btn-outline" onClick={() => navigateTo("partner-payments")}>Partner Payments</button>}
+          <button type="button" className="btn btn-outline" onClick={() => window.print()}>Print</button>
+        </div>
       </section>
       <nav className="plot-tabs no-print" aria-label="Accounts summary views">
         {views.map(([key, label]) => (

@@ -59,7 +59,7 @@ function reminders(db, agent) {
   }
   for (const task of db.salesCommission.tasks || []) if (task.agentId === agent.id && task.status !== 'Done' && task.due && task.due <= today) add(task.id, 'Task due: ' + task.title, task.details || '', task.createdAt);
   if (can(agent,'earnings') || can(agent,'wallet')) {
-    for (const payment of db.salesCommission.payments) if (payment.agentId === agent.id) add(payment.id, payment.amount < 0 ? 'Commission payment reversed' : 'Commission payment received', '₹' + (Math.abs(payment.amount) / 100).toLocaleString('en-IN') + ' · ' + [payment.project, payment.plotNumber && 'Plot ' + payment.plotNumber].filter(Boolean).join(' / ') + (payment.reference ? ' · Reference: ' + payment.reference : ''), payment.at || payment.date);
+    for (const payment of db.salesCommission.payments) if (payment.agentId === agent.id) add(payment.id, payment.amount < 0 ? 'Commission payment reversed' : 'Commission payment received', '₹' + (Math.abs(payment.netAmount ?? payment.amount) / 100).toLocaleString('en-IN') + ' · ' + [payment.project, payment.plotNumber && 'Plot ' + payment.plotNumber].filter(Boolean).join(' / ') + (payment.reference ? ' · Reference: ' + payment.reference : ''), payment.at || payment.date);
   }
   return result;
 }
@@ -272,4 +272,4 @@ function validateSponsor(agents, agentId, sponsorId) {
   }
 }
 
-export default { view, apply, sections, can, pendingBookings, completeBooking, validateSponsor };
+export default { view, apply, sections, can, pendingBookings, completeBooking, validateSponsor, fileValue };

@@ -29,7 +29,7 @@ async function office() {
   const plotEntry = (number,status = 'Available') => ({ entity:'plot',project:'Park',block:'A',number,status,rate:'100',area:'1000',saleValue:'100000' });
   const saved0 = await inventory([{ entity:'project',name:'Park',location:'Lucknow' },{ entity:'block',project:'Park',name:'A' },...['1','2','3','4'].map(n => plotEntry(n))]);
   const plot = number => saved0.find(r => { const p = JSON.parse(r.notes.slice('PLOT_MANAGEMENT:'.length)); return p.entity === 'plot' && p.number === number; });
-  const book = async (number,agent,name = 'Buyer ' + number) => (await admin('/api/records',{ module:'registration',title:name,contact:'9811111111',registrationPlotId:plot(number).id,salesAssociateId:agent.id,notes:'REGISTRATION_FORM:' + JSON.stringify({ project:'Park',block:'A',plotNumber:number,name,mobile:'9811111111',basicPrice:'100000',bookingAmount:'10000',bookingDate:'2026-12-01' }) })).record;
+  const book = async (number,agent,name = 'Buyer ' + number, extras = {}) => (await admin('/api/records',{ module:'registration',title:name,contact:'9811111111',registrationPlotId:plot(number).id,salesAssociateId:agent.id,notes:'REGISTRATION_FORM:' + JSON.stringify({ project:'Park',block:'A',plotNumber:number,name,mobile:'9811111111',basicPrice:'100000',bookingAmount:'10000',bookingDate:'2026-12-01',...extras }) })).record;
   return { admin,shivam,piyush,inventory,plotEntry,plot,book };
 }
 
@@ -64,14 +64,17 @@ test('a partner sees only payments made to them, never the commission still due'
   assert.equal((await shivam.see()).portal.rows.some(r => /approved/i.test(r.name)),false);
   await assert.rejects(admin(sales,{ action:'payment',id:sale.id,requestId:'too-much',amount:'2500',method:'Cash',date:today() }));
   await admin(`/api/bookings/${booking.id}/payment`,{ amount:'56000',date:today(),mode:'Cheque',reference:'CHQ1' });
-  const { payment } = await admin(sales,{ action:'payment',id:sale.id,requestId:'r1',amount:'2500',method:'UPI',reference:'UPI1',date:today() });
+  const payout = { action:'payment',id:sale.id,requestId:'r1',amount:'2500',method:'IMPS',reference:'IMPS1',date:today() };
+  const { payment } = await admin(sales,payout);
+  assert.equal((await admin(sales,payout)).payment.id,payment.id);
+  await assert.rejects(admin(sales,{ ...payout,requestId:'duplicate',method:'Bank Transfer',amount:'1000' }),/reference was already recorded/);
 
   const seen = await shivam.see();
-  assert.deepEqual(seen.payments.map(p => [p.amount,p.plotNumber,p.reference]),[[250000,'1','UPI1']]);
+  assert.deepEqual(seen.payments.map(p => [p.amount,p.plotNumber,p.reference]),[[250000,'1','IMPS1']]);
   assert.equal(seen.payments[0].by,undefined);
   assert.equal(seen.assignments.find(a => a.plotNumber === '1').paid,250000);
   const notice = seen.portal.rows.find(r => r.section === 'notifications');
-  assert.match(notice.notes,/2,500.*Plot 1.*UPI1/);
+  assert.match(notice.notes,/2,500.*Plot 1.*IMPS1/);
   for (const item of [...seen.assignments,...seen.agents]) for (const key of ['earned','pending','payable','recovery','approval','rate','basis','policy','override','discount','refund','source','state','reason','adjustment'])
     assert.equal(Object.hasOwn(item,key),false,key);
   assert.equal(/700000|450000/.test(JSON.stringify(seen)),false,'whole and remaining commission are not sent');
@@ -82,6 +85,76 @@ test('a partner sees only payments made to them, never the commission still due'
   assert.equal((await shivam.see()).payments.reduce((n,p) => n + p.amount,0),0);
   const full = (await admin(sales)).assignments.find(a => a.plotNumber === '1');
   assert.equal(full.payable,462000,'later receipts accrue at the approved rate');
+});
+
+test('EMI commission becomes payable only as receipts arrive and the first payout locks the rate', async () => {
+  const { admin, shivam, book } = await office();
+  await admin(sales, { action:'settings',defaultRate:'5',policy:'full-payment',projects:[] });
+  const booking = await book('1', shivam, 'EMI Buyer', { paymentPlan:'Installments',emiMonths:'10' });
+  await book('2', shivam, 'Full Payment Buyer', { paymentPlan:'Full Payment' });
+  const sale = async () => (await admin(sales)).assignments.find((entry) => entry.bookingId === booking.id);
+  const first = await sale();
+  assert.equal(first.installmentPlan,true);
+  assert.equal(first.payable,50000);
+  assert.equal(first.approval,undefined);
+  const nonEmi = (await admin(sales)).assignments.find((entry) => entry.plotNumber === '2');
+  assert.equal(nonEmi.payable,0);
+  const pay = (amount, requestId) => admin(sales,{ action:'payment',id:first.id,requestId,amount,method:'Cash',date:today() });
+  await assert.rejects(pay('501','too-early'),/exceeds the commission/);
+  await pay('500','booking-commission');
+  assert.equal((await sale()).status,'Paid to date');
+  await admin(sales, { action:'settings',defaultRate:'9',policy:'full-payment',projects:[] });
+  const receiptPath = '/api/bookings/' + booking.id + '/';
+  const { paymentId } = await admin(receiptPath + 'payment',{ amount:'20000',date:today(),mode:'Cash' });
+  const after = await sale();
+  assert.deepEqual([after.rate,after.received,after.earned,after.payable],[500,3000000,150000,100000]);
+  await admin(sales,{ action:'commission-state',id:first.id,decision:'On Hold',reason:'Check receipt' });
+  assert.equal((await sale()).payable,0);
+  assert.equal((await sale()).recovery,0);
+  await admin(sales,{ action:'commission-state',id:first.id,decision:'Automatic',reason:'Receipt verified' });
+  await pay('1000','emi-commission');
+  await admin(receiptPath + 'remove-payment',{ paymentId });
+  const corrected = await sale();
+  assert.deepEqual([corrected.earned,corrected.payable,corrected.recovery],[50000,0,100000]);
+});
+
+test('a payout settles gross commission, records net cash and protects the proof', async () => {
+  const { admin,shivam,book } = await office();
+  await book('1',shivam);
+  const sale = (await admin(sales)).assignments[0];
+  await admin(sales,{ action:'commission-state',id:sale.id,decision:'Approved' });
+  const supportingDocument = { name:'proof.png',type:'image/png',data:png };
+  const { account } = await admin(sales,{ action:'payout-account-create',name:'Office bank',type:'Bank' });
+  await assert.rejects(admin(sales,{ action:'payout-account-create',name:'OFFICE BANK',type:'Bank' }),/already exists/);
+  const request = { action:'payment',id:sale.id,requestId:'with-proof',amount:'500',tds:'25',
+    deduction:'10',deductionAccount:'Deposit payable',cashAccountId:account.id,notes:'Deduction approved',
+    date:today(),method:'UPI',reference:'UPI-PROOF',supportingDocument };
+  await assert.rejects(admin(sales,{ ...request,tds:'500' }),/less than the gross/);
+  await assert.rejects(admin(sales,{ ...request,method:'Cash' }),/must match the payment method/);
+  const { payment } = await admin(sales, request);
+  assert.deepEqual([payment.amount,payment.tds,payment.deduction,payment.netAmount], [50000,2500,1000,46500]);
+  assert.equal(payment.supportingDocumentName,'proof.png');
+  assert.equal(payment.cashAccount,'Office bank');
+  assert.equal(payment.cashAccountId,account.id);
+  assert.equal(payment.supportingDocument,undefined);
+  const adminView = await admin(sales);
+  assert.equal(adminView.assignments[0].payable,20000);
+  assert.equal(JSON.stringify(adminView).includes(png),false);
+  const documentUrl = sales + '?paymentDocument=' + payment.id;
+  assert.deepEqual((await admin(documentUrl)).file,supportingDocument);
+  await assert.rejects(shivam.act(documentUrl),/Administrator access required/);
+  const partnerView = await shivam.see();
+  assert.equal(partnerView.payoutAccounts,undefined);
+  assert.equal(partnerView.payments[0].cashAccountId,undefined);
+  assert.equal(partnerView.payments[0].amount,46500);
+  assert.equal(partnerView.assignments[0].paid,46500);
+  await admin(sales,{ action:'payout-account-status',id:account.id,active:false });
+  assert.equal((await admin(sales,request)).payment.id,payment.id);
+  await assert.rejects(admin(sales,{ ...request,requestId:'new-payment',amount:'100' }),/active payout account/);
+  const { payment: reversal } = await admin(sales,{ action:'reverse-payment',id:sale.id,paymentId:payment.id,requestId:'reverse-proof',reason:'Returned' });
+  assert.deepEqual([reversal.amount,reversal.tds,reversal.deduction,reversal.netAmount],[-50000,-2500,-1000,-46500]);
+  assert.equal(reversal.cashAccountId,account.id);
+  assert.equal((await admin(sales)).assignments[0].payable,70000);
 });
 
 test('customer receipts, tasks, announcements and cancellation reach the partner',async () => {

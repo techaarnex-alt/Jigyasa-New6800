@@ -32,7 +32,9 @@ function renderApp({ keep = false } = {}) {
     return;
   }
   const salesSection =
-    salesModuleIds.includes(state.active) && canUseModule(module)
+    state.active === "partner-payments" && canUseModule(module)
+      ? "payments"
+      : salesModuleIds.includes(state.active) && canUseModule(module)
       ? state.active.slice(salesModulePrefix.length)
       : state.user?.role === "Sales Agent"
         ? "overview"
@@ -41,12 +43,12 @@ function renderApp({ keep = false } = {}) {
     const title =
       state.user?.role === "Sales Agent" && salesSection === "overview"
         ? "Sales Partner Dashboard"
-        : salesSections[salesSection];
+        : state.active === "partner-payments" ? "Partner Payments" : salesSections[salesSection];
     renderScreen(
       <StaffLayout>
         <section className="page-head">
           <div>
-            <div className="eyebrow">{state.user?.role === "Sales Agent" ? "PARTNER PORTAL" : "PARTNER MANAGEMENT"}</div>
+            <div className="eyebrow">{state.user?.role === "Sales Agent" ? "PARTNER PORTAL" : state.active === "partner-payments" ? "ACCOUNTS" : "PARTNER MANAGEMENT"}</div>
             <h1>{asText(title)}</h1>
           </div>
         </section>

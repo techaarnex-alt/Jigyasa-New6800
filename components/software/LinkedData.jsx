@@ -65,9 +65,9 @@ function bookings({ cancelled = false } = {}) {
 // Every payment saved outside the Daybook and Expenses sections.
 function moneyRows(commission) {
   const rows = [];
-  const add = (source, date, party, moneyIn, moneyOut, mode, reference, bookingId = "") => {
+  const add = (source, date, party, moneyIn, moneyOut, mode, reference, bookingId = "", account = "") => {
     if (moneyIn || moneyOut)
-      rows.push({ source, date, party, in: moneyIn, out: moneyOut, mode: mode || "", reference: reference || "", bookingId });
+      rows.push({ source, date, party, in: moneyIn, out: moneyOut, mode: mode || "", reference: reference || "", bookingId, account });
   };
   // Later payments entered in Registration > Receipt.
   const addPayments = ({ record, name, where }) => {
@@ -129,9 +129,9 @@ function moneyRows(commission) {
   }
   for (const payment of commission?.payments || []) {
     const agent = commission.agents.find((item) => item.id === payment.agentId);
-    const value = payment.amount / 100;
+    const value = (payment.netAmount ?? payment.amount) / 100;
     add(value < 0 ? "Commission reversal" : "Partner commission", String(payment.date).slice(0, 10),
-      agent?.name || payment.agentId, value < 0 ? -value : 0, value > 0 ? value : 0, payment.method, payment.reference);
+      agent?.name || payment.agentId, value < 0 ? -value : 0, value > 0 ? value : 0, payment.method, payment.reference || payment.id, "", payment.cashAccount);
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date));
 }
@@ -168,9 +168,9 @@ function Panel({ title, note, columns, rows, empty }) {
 
 const ledgerModes = {
   "cash-ledger": /cash/i,
-  "bank-ledger": /bank|upi|rtgs|neft/i,
+  "bank-ledger": /bank|upi|rtgs|neft|imps/i,
   "cheque-ledger": /cheque/i,
-  "both-ledger": /cash|bank|upi|rtgs|neft/i,
+  "both-ledger": /cash|bank|upi|rtgs|neft|imps|cheque/i,
 };
 
 function Money({ mode }) {
@@ -186,8 +186,8 @@ function Money({ mode }) {
     <Panel
       title="Payments saved in other sections"
       note={`Money in ${sum("in")} · Money out ${sum("out")}. Added automatically; edit them in their own section and do not enter them again here.`}
-      columns={["Date", "From section", "Name", "Money in", "Money out", "Mode", "Reference"]}
-      rows={found.map((row) => [row.date, row.source, row.party, row.in ? rupees(row.in) : "", row.out ? rupees(row.out) : "", row.mode, row.reference])}
+      columns={["Date", "From section", "Name", "Money in", "Money out", "Mode", "Ledger", "Reference"]}
+      rows={found.map((row) => [row.date, row.source, row.party, row.in ? rupees(row.in) : "", row.out ? rupees(row.out) : "", row.mode, row.account, row.reference])}
       empty="No payments saved in other sections."
     />
   );

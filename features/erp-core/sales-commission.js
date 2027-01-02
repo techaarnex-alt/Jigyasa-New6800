@@ -1,7 +1,8 @@
 export function createSalesService({ randomUUID, randomBytes, routeRegistrationCommission, vault, hasAmountGrant, consumeAmountGrant, lockedMessage, motivation, partnerCredentials, partnerPortal }) {
 
 const role = "Sales Agent";
-const methods = ["Cash", "UPI", "Bank Transfer", "Cheque", "NEFT / RTGS", "Other"];
+const methods = ["Cash", "UPI", "Bank Transfer", "Cheque", "NEFT / RTGS", "NEFT", "RTGS", "IMPS", "Other"];
+const referenceChannel = method => /^(Bank Transfer|NEFT(?: \/ RTGS)?|RTGS|IMPS)$/.test(method) ? "bank-transfer" : method;
 const policies = ["booking", "sale", "full-payment", "proportional"];
 const designations = ["Sales Partner", "Broker", "Channel Partner"];
 const associateDesignation = designation =>
@@ -98,7 +99,8 @@ function inventory(records) {
       customerContact:[trim(booking.mobile || p.buyerMobile),trim(booking.email)].filter(Boolean).join(" · "),
       bookedDate:trim(booking.bookingDate || p.bookingDate || record?.createdAt?.slice(0,10)),
       soldDate:sold ? trim(p.saleDate || booking.saleDate || plot?.record.updatedAt?.slice(0,10) || record?.updatedAt?.slice(0,10)) : "",
-      total, received, saleStatus:cancelled ? "Cancelled" : sold ? "Sold" : "Booked" });
+      total, received, installmentPlan:/^install?ments?\b|\bemi\b/i.test(trim(booking.paymentPlan)),
+      saleStatus:cancelled ? "Cancelled" : sold ? "Sold" : "Booked" });
   }
   for (const record of bookingById.values()) {
     const booking = details(record,"REGISTRATION_FORM:");
@@ -154,26 +156,30 @@ function settlement(data, assignment, sources, paymentRows) {
   const developmentCharges = source.developmentCharges || 0;
   const received = Math.max(0,source.received - assignment.refund);
   const chosen = assignment.approval || rateFor(assignment, source, data);
-  const policy = assignment.approval?.policy || data.settings.policy;
+  const policy = source.installmentPlan ? "proportional" : assignment.approval?.policy || data.settings.policy;
   const cancelled = assignment.state === "Cancelled" || source.saleStatus === "Cancelled" || !live;
+  const blocked = cancelled || ["On Hold","Rejected"].includes(assignment.state);
   // Per sq ft: the full amount on the full sale, and the same part of it as the part of the sale that counts.
   const base100 = source.total - discount;
-  const commissionOn = value => assignment.perSqft == null ? eligibleAmount(value,chosen.rate) :
-    base100 > 0 ? Math.round(perSqftAmount(assignment,source) * Math.min(1,value / base100)) : 0;
+  const fixedCommission = assignment.perSqft == null ? null : assignment.approval?.fixedCommission ?? perSqftAmount(assignment,source);
+  const commissionOn = value => fixedCommission == null ? eligibleAmount(value,chosen.rate) :
+    base100 > 0 ? Math.round(fixedCommission * Math.min(1,value / base100)) : 0;
   const commissionBase = Math.min(net, received);
   const earned = cancelled ? 0 : commissionOn(commissionBase);
   const paid = paymentRows.reduce((sum, item) => sum + item.amount,0);
+  const cashPaid = paymentRows.reduce((sum, item) => sum + (item.netAmount ?? item.amount),0);
   const eligible = !cancelled && commissionBase > 0 && (policy === "booking" || (policy === "sale" && source.saleStatus === "Sold") ||
     (policy === "full-payment" && net > 0 && received >= net + developmentCharges) || (policy === "proportional" && received > 0));
-  const cap = eligible ? earned : 0;
+  const cap = eligible && !blocked ? earned : 0;
   const pending = cancelled || assignment.state === "Rejected" ? 0 : Math.max(0,earned-paid);
-  const payable = assignment.approval && assignment.state === "Approved" ? Math.max(0,cap-paid) : 0;
-  const status = cancelled ? "Cancelled" : assignment.state !== "Approved" ? assignment.state :
-    paid >= earned && earned > 0 ? "Fully Paid" : paid > 0 ? "Partially Paid" : "Approved";
+  const payable = Math.max(0,cap-paid);
+  const status = cancelled ? "Cancelled" : blocked ? assignment.state :
+    paid >= earned && earned > 0 ? (source.installmentPlan && net > received ? "Paid to date" : "Fully Paid") :
+    paid > 0 ? "Partially Paid" : payable > 0 ? "Payable" : "Awaiting eligibility";
   return { ...assignment, ...source, source, soldDate:source.saleStatus === "Sold" ? assignment.approval?.soldDate || source.soldDate : "",
     agentName:agent?.name || "", net, developmentCharges, received, outstanding:Math.max(0,net+developmentCharges-received),
-    rate:chosen.rate, basis:chosen.basis, policy, eligible, commissionBase, earned, paid, pending, payable,
-    recovery:Math.max(0,paid-cap), status, reason:assignment.reason || "" };
+    rate:chosen.rate, basis:chosen.basis, policy, eligible, eligibleCommission:cap, commissionBase, earned, paid, cashPaid, pending, payable,
+    recovery:Math.max(0,paid-earned), status, reason:assignment.reason || "" };
 }
 
 function audit(data, session, action, entity, entityId, before, after) {
@@ -199,11 +205,15 @@ function partnerSale(item, salesAccess, financial) {
   const { id, agentId, customer, customerContact, project, block, plotNumber, area, bookedDate, soldDate, createdAt, saleStatus, net, received, outstanding } = item;
   return { id, project, area, bookedDate, soldDate, createdAt, saleStatus, net, status,
     ...(salesAccess ? { agentId, customer, customerContact, block, plotNumber, received, outstanding, total:net + item.developmentCharges } : {}),
-    ...(financial ? { customer, block, plotNumber, paid:item.paid, commissionPercent:status === "Active" ? item.rate : null } : {}) };
+    ...(financial ? { customer, block, plotNumber, paid:item.cashPaid, commissionPercent:status === "Active" ? item.rate : null } : {}) };
 }
 
-function partnerPayment({ id, assignmentId, agentId, project, plotNumber, date, method, reference, amount, notes, reversalOf, at }) {
-  return { id, assignmentId, agentId, project, plotNumber, date, method, reference, amount, notes, reversalOf, at };
+function partnerPayment({ id, assignmentId, agentId, project, plotNumber, date, method, reference, amount, netAmount, notes, reversalOf, at }) {
+  return { id, assignmentId, agentId, project, plotNumber, date, method, reference, amount:netAmount ?? amount, notes, reversalOf, at };
+}
+
+function paymentSummary({ supportingDocument, ...payment }) {
+  return { ...payment, ...(supportingDocument ? { supportingDocumentName: supportingDocument.name } : {}) };
 }
 
 function publicView(db, session, admin, sources) {
@@ -229,9 +239,9 @@ function publicView(db, session, admin, sources) {
     tasks:(data.tasks || []).filter(task => allowed.has(task.agentId)),
     motivation:motivation(today()),
     assignments:admin || financial || salesAccess ? exposedAssignments : [],
-    payments:admin ? data.payments.filter(payment => assignedIds.has(payment.assignmentId)) :
+    payments:admin ? data.payments.filter(payment => assignedIds.has(payment.assignmentId)).map(paymentSummary) :
       financial ? data.payments.filter(payment => allowed.has(payment.agentId)).map(partnerPayment) : [],
-    ...(admin ? { settings:data.settings, inventory:[...sources.values()], audit:data.audit.slice(0,250) } : {})
+    ...(admin ? { settings:data.settings, payoutAccounts:data.payoutAccounts || [], inventory:[...sources.values()], audit:data.audit.slice(0,250) } : {})
   };
 }
 
@@ -240,6 +250,8 @@ function profile(input, agents, last = {}) {
   if (!designations.includes(designation)) fail("Select a valid designation.");
   const sponsorId = field(input.sponsorId ?? last.sponsorId, "Parent partner", 80);
   partnerPortal.validateSponsor(agents, last.id, sponsorId);
+  const target = trim(input.plotTarget ?? last.plotTarget);
+  if (target && !/^[1-9]\d{0,5}$/.test(target)) fail("Plot target must be a whole number between 1 and 999999.");
   const mobile = field(input.mobile,"Mobile number",24,true);
   if (!/^\+?[\d ()-]{7,24}$/.test(mobile) || mobile.replace(/\D/g,"").length < 7) fail("Enter a valid mobile number.");
   const email = field(input.email,"Email",160);
@@ -249,7 +261,8 @@ function profile(input, agents, last = {}) {
   const bankNumber = field(input.bankNumber,"Bank account number",30);
   if (bankNumber && !/^\d+$/.test(bankNumber)) fail("Bank account number must contain digits only.");
   return { name:field(input.name,"Full name",140,true), mobile, email, address:field(input.address,"Address",350),
-    joined:date(input.joined,"Joining date"), designation, sponsorId, rate:trim(input.rate) ? decimal(input.rate,"Commission rate",10000) : null,
+    joined:date(input.joined,"Joining date"), designation, sponsorId, plotTarget:target ? Number(target) : null,
+    rate:trim(input.rate) ? decimal(input.rate,"Commission rate",10000) : null,
     bankName:field(input.bankName,"Bank",120), bankNumber, holder:field(input.holder,"Account holder",140), ifsc, upi:field(input.upi,"UPI ID",120) };
 }
 
@@ -275,6 +288,25 @@ function apply(db, input, session, services, amountToken) {
     return { revoke:user.username };
   }
   if (String(action).startsWith("portal-")) return partnerPortal.apply(db,input,session,true);
+  if (action === "payout-account-create" || action === "payout-account-status") {
+    const accounts = data.payoutAccounts ??= [];
+    if (action === "payout-account-status") {
+      const account = find(accounts,input.id,"Payout account");
+      const before = { active:account.active };
+      account.active = input.active === true;
+      audit(data,session,"Payout account status changed","payout account",account.id,before,{ active:account.active });
+      return {};
+    }
+    const name = field(input.name,"Account name",100,true);
+    if (!["Cash","Bank"].includes(input.type)) fail("Choose Cash or Bank.");
+    if (accounts.some(account => account.name.toLowerCase() === name.toLowerCase())) {
+      fail("An account with that name already exists. Reactivate it if archived.",409);
+    }
+    const account = { id:randomUUID(), name, type:input.type, active:true };
+    accounts.push(account);
+    audit(data,session,"Payout account created","payout account",account.id,null,account);
+    return { account };
+  }
   if (action === "settings") {
     if (!policies.includes(input.policy)) fail("Choose a valid commission policy.");
     if (!Array.isArray(input.projects) || input.projects.length > 500) fail("Invalid project rates.");
@@ -299,7 +331,7 @@ function apply(db, input, session, services, amountToken) {
     const agent = { ...values, id, username, active:true, createdAt:now(), secret:vault.seal(password) };
     db.users.push({ ...services.createUser({ username, name:agent.name, password, role }), salesMustChange:true });
     data.agents.unshift(agent);
-    audit(data,session,"Partner created","agent",id,null,{ username, rate:agent.rate, sponsorId:agent.sponsorId });
+    audit(data,session,"Partner created","agent",id,null,{ username, rate:agent.rate, sponsorId:agent.sponsorId, plotTarget:agent.plotTarget });
     return { credential:{ username, password } };
   }
   if (["edit-agent","agent-active","reset-agent"].includes(action)) {
@@ -307,10 +339,10 @@ function apply(db, input, session, services, amountToken) {
     const user = db.users.find(account => account.username === agent.username && account.role === role);
     if (!user) fail("This partner’s login account is unavailable.",409);
     if (action === "edit-agent") {
-      const before = { rate:agent.rate, sponsorId:agent.sponsorId };
+      const before = { rate:agent.rate, sponsorId:agent.sponsorId, plotTarget:agent.plotTarget };
       Object.assign(agent, profile(input,data.agents,agent));
       user.name = agent.name;
-      audit(data,session,"Partner edited","agent",agent.id,before,{ rate:agent.rate, sponsorId:agent.sponsorId });
+      audit(data,session,"Partner edited","agent",agent.id,before,{ rate:agent.rate, sponsorId:agent.sponsorId, plotTarget:agent.plotTarget });
       return {};
     }
     if (action === "agent-active") {
@@ -395,8 +427,10 @@ function apply(db, input, session, services, amountToken) {
     if (amountScope && !hasAmountGrant(session, amountScope, amountToken)) fail(lockedMessage, 423);
     const changed = previous && (previous.agentId !== agent.id || rateChanged || previous.discount !== discount);
     const adjustment = field(input.adjustment,"Adjustment reason",500,override != null || discount > 0 || Boolean(changed));
+    const exception = ["On Hold","Rejected","Cancelled"].includes(previous?.state);
     const next = { id:previous?.id || randomUUID(), sourceKey:previous?.sourceKey || source.key, source, agentId:agent.id,
-      discount, override, perSqft, adjustment, refund:previous?.refund || 0, state:"Pending Approval", reason:"",
+      discount, override, perSqft, adjustment, refund:previous?.refund || 0,
+      state:exception ? previous.state : "Automatic", reason:exception ? previous.reason : "",
       createdAt:previous?.createdAt || now(), updatedAt:now() };
     if (previous) data.assignments[data.assignments.indexOf(previous)] = next;
     else data.assignments.unshift(next);
@@ -416,18 +450,19 @@ function apply(db, input, session, services, amountToken) {
       amountScope = `sale:${assignment.id}`;
       if (!hasAmountGrant(session, amountScope, amountToken)) fail(lockedMessage, 423);
     }
-    assignment.refund = refund;
-    if (assignment.refund > current.source.received) fail("Refunds cannot exceed the recorded customer receipts.");
+    if (refund > current.source.received) fail("Refunds cannot exceed the recorded customer receipts.");
     assignment.reason = field(input.reason,"Refund reason",500,true);
+    assignment.refund = refund;
   } else if (action === "commission-state") {
     const decision = input.decision;
     if (decision === "Approved") {
       if (assignment.state === "Cancelled" || current.status === "Cancelled" || !current.eligible || !current.net) fail("The transaction has not met its commission policy.");
       if (!assignment.approval) assignment.approval = { rate:current.rate, basis:current.basis, amount:current.earned, policy:current.policy,
+        ...(assignment.perSqft != null ? { fixedCommission:perSqftAmount(assignment,current.source) } : {}),
         soldDate:current.soldDate, at:now(), by:session.username };
       assignment.reason = "";
     } else {
-      if (!["On Hold","Rejected","Cancelled","Pending Approval"].includes(decision)) fail("Choose a valid commission decision.");
+      if (!["Automatic","On Hold","Rejected","Cancelled","Pending Approval"].includes(decision)) fail("Choose a valid commission decision.");
       assignment.reason = field(input.reason,"Reason",500,true);
       if (["Rejected","Cancelled","Pending Approval"].includes(decision) && current.paid > 0) fail("Reverse the recorded payments before changing to this status.",409);
       if (decision === "Pending Approval") delete assignment.approval;
@@ -435,34 +470,61 @@ function apply(db, input, session, services, amountToken) {
     assignment.state = decision;
   } else if (["payment","reverse-payment"].includes(action)) {
     const requestId = field(input.requestId,"Payment request ID",80,true);
+    const supportingDocument = action === "payment" && input.supportingDocument ? partnerPortal.fileValue(input.supportingDocument) : undefined;
+    const tds = action === "payment" && trim(input.tds) ? decimal(input.tds,"TDS amount") : 0;
+    const deduction = action === "payment" && trim(input.deduction) ? decimal(input.deduction,"Approved deduction") : 0;
+    const deductionAccount = deduction ? field(input.deductionAccount,"Deduction ledger account",100,true) : "";
+    const cashAccountId = action === "payment" ? trim(input.cashAccountId) : "";
+    const selectedAccount = cashAccountId ? find(data.payoutAccounts || [],cashAccountId,"Payout account") : null;
+    const cashAccount = selectedAccount?.name ?? (action === "payment" ? field(input.cashAccount,"Cash or bank account",100) : "");
     const existing = data.payments.find(item => item.requestId === requestId);
     if (existing) {
       if (existing.assignmentId !== assignment.id || existing.action !== action) fail("This payment request ID was already used.",409);
       if (action === "payment" && (existing.amount !== decimal(input.amount,"Payment amount") || existing.method !== input.method ||
-        existing.reference !== trim(input.reference) || existing.date !== input.date)) fail("This payment request ID was already used for a different payment.",409);
+        existing.reference !== trim(input.reference) || existing.date !== input.date ||
+        (existing.tds || 0) !== tds || (existing.cashAccount || "") !== cashAccount || (existing.cashAccountId || "") !== cashAccountId ||
+        (existing.deduction || 0) !== deduction || (existing.deductionAccount || "") !== deductionAccount ||
+        JSON.stringify(existing.supportingDocument) !== JSON.stringify(supportingDocument))) fail("This payment request ID was already used for a different payment.",409);
       if (action === "reverse-payment" && existing.reversalOf !== input.paymentId) fail("This payment request ID was already used for another reversal.",409);
-      return { payment:existing };
+      return { payment:paymentSummary(existing) };
     }
     const document = { id:randomUUID(), requestId, action, assignmentId:assignment.id, agentId:assignment.agentId,
       project:current.project, plotNumber:current.plotNumber, by:session.username, at:now() };
     if (action === "payment") {
       const amount = decimal(input.amount,"Payment amount");
       if (!amount || amount > current.payable) fail("Payment exceeds the commission currently payable.",409);
+      if (tds + deduction >= amount) fail("TDS and deductions must be less than the gross payment.");
       if (!methods.includes(input.method)) fail("Choose a valid payment method.");
+      if (selectedAccount && !selectedAccount.active) fail("Select an active payout account.",409);
+      if (selectedAccount && input.method !== "Other" && selectedAccount.type !== (input.method === "Cash" ? "Cash" : "Bank")) {
+        fail("The payout account type must match the payment method.");
+      }
       const reference = field(input.reference,"Payment reference",140,input.method !== "Cash" && input.method !== "Other");
-      if (reference && data.payments.some(item => item.amount > 0 && item.method === input.method && item.reference.toLowerCase() === reference.toLowerCase())) {
+      if (reference && data.payments.some(item => item.amount > 0 && referenceChannel(item.method) === referenceChannel(input.method) && trim(item.reference).toLowerCase() === reference.toLowerCase())) {
         fail("This payment reference was already recorded.",409);
       }
-      Object.assign(document,{ amount, method:input.method, reference, date:date(input.date,"Payment date"), notes:field(input.notes,"Notes",500) });
+      Object.assign(document,{ amount, netAmount:amount-tds-deduction, tds, deduction, deductionAccount, cashAccount, method:input.method, reference, date:date(input.date,"Payment date"), notes:field(input.notes,"Notes or deduction approval reference",500,Boolean(deduction)) });
+      if (cashAccountId) document.cashAccountId = cashAccountId;
+      if (supportingDocument) document.supportingDocument = supportingDocument;
+      if (!assignment.approval) {
+        assignment.approval = { rate:current.rate, basis:current.basis, amount:current.earned, policy:current.policy,
+          ...(assignment.perSqft != null ? { fixedCommission:perSqftAmount(assignment,current.source) } : {}),
+          soldDate:current.soldDate, at:document.at, by:session.username };
+        audit(data,session,"Commission rate locked at first payout","assignment",assignment.id,null,assignment.approval);
+      }
     } else {
       const original = find(paymentRows,input.paymentId,"Payment");
       if (original.amount <= 0 || paymentRows.some(item => item.reversalOf === original.id)) fail("This payment cannot be reversed again.",409);
-      Object.assign(document,{ amount:-original.amount, method:original.method, reference:original.reference,
+      Object.assign(document,{ amount:-original.amount, netAmount:-(original.netAmount ?? original.amount), tds:-(original.tds || 0),
+        deduction:-(original.deduction || 0), deductionAccount:original.deductionAccount || "",
+        cashAccount:original.cashAccount || "", method:original.method, reference:original.reference,
         reversalOf:original.id, date:today(), notes:field(input.reason,"Reversal reason",500,true) });
+      if (original.cashAccountId) document.cashAccountId = original.cashAccountId;
     }
     data.payments.unshift(document);
-    audit(data,session,action === "payment" ? "Commission payment recorded" : "Commission payment reversed","payment",document.id,null,document);
-    return { payment:document };
+    const payment = paymentSummary(document);
+    audit(data,session,action === "payment" ? "Commission payment recorded" : "Commission payment reversed","payment",document.id,null,payment);
+    return { payment };
   } else fail("This sales action is not available.",404);
   assignment.updatedAt = now();
   audit(data,session,action === "refund" ? "Customer refund recorded in commission ledger" : "Commission decision",
@@ -476,7 +538,14 @@ async function handleSales(request,response,session,services) {
   if (request.method === "GET") {
     const db = await services.readDatabase();
     // An administrator can open one partner's account and gets exactly what that partner is shown.
-    const viewAs = new URL(request.url || "/","http://localhost").searchParams.get("viewAs");
+    const params = new URL(request.url || "/","http://localhost").searchParams;
+    const paymentDocumentId = params.get("paymentDocument");
+    if (paymentDocumentId != null) {
+      if (!admin) return services.send(response,403,{ error:"Administrator access required." });
+      const file = db.salesCommission?.payments.find(item => item.id === paymentDocumentId)?.supportingDocument;
+      return file ? services.send(response,200,{ file }) : services.send(response,404,{ error:"Supporting document not found." });
+    }
+    const viewAs = params.get("viewAs");
     if (viewAs != null) {
       if (!admin) return services.send(response,403,{ error:"Administrator access required." });
       const agent = store(db).agents.find(item => item.id === viewAs);

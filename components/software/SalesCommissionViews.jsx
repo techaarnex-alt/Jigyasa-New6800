@@ -1,6 +1,6 @@
 import { EditSizeButton } from "./PlotSizeDialog.jsx";
 import { updateEvent } from "./liveSignals.js";
-import { openPartnerAccount } from "./navigation.js";
+import { navigateTo, openPartnerAccount } from "./navigation.js";
 import { NumberCard } from "./NumberCard.jsx";
 import {
   asText,
@@ -36,10 +36,8 @@ import portalConfig from "../../features/sales-commission/partner-portal.json";
 export const salesSections = {
   overview: "Overview",
   agents: "Partners & Co Partners",
-  tasks: "Partner Tasks",
   create: "Create Partner Account",
   tracking: "Plot Sales Tracking",
-  commissions: "Commission Management",
   payments: "Commission Payments",
   accounts: "Partner Account Management",
   reports: "Sales & Commission Reports",
@@ -56,11 +54,16 @@ const methods = [
   "Bank Transfer",
   "Cheque",
   "NEFT / RTGS",
+  "NEFT",
+  "RTGS",
+  "IMPS",
   "Other",
 ];
 
 const statuses = [
-  "Pending Approval",
+  "Awaiting eligibility",
+  "Payable",
+  "Paid to date",
   "Approved",
   "On Hold",
   "Rejected",
@@ -118,7 +121,7 @@ const badge = (value) => (
     className={
       "status " +
       staffText(
-        ["Pending Approval", "On Hold", "Partially Paid"].includes(value)
+        ["Awaiting eligibility", "On Hold", "Partially Paid", "Paid to date"].includes(value)
           ? "warn"
           : ["Cancelled", "Rejected", "Inactive"].includes(value)
             ? "draft"
@@ -281,8 +284,7 @@ function tables(state) {
     const query = table.query.toLowerCase().trim();
     const rows = original.filter(
       (row) =>
-        !query ||
-        row.some((value) =>
+        !query || row.some((value) =>
           String(value?.sort ?? value ?? "")
             .toLowerCase()
             .includes(query),
@@ -485,6 +487,10 @@ function performance(totals, sales) {
   ]);
 }
 
+function plotTargetProgress(agent, sold) {
+  return agent.plotTarget ? sold.toLocaleString("en-IN") + " / " + agent.plotTarget.toLocaleString("en-IN") : "—";
+}
+
 function partnerAccountTotals(sales, payments) {
   const active = sales.filter((sale) => sale.status !== "Cancelled");
   const sum = (rows, field) => rows.reduce((total, row) => total + (Number(row[field]) || 0), 0);
@@ -499,8 +505,24 @@ function partnerAccountTotals(sales, payments) {
     balance: sum(active, "outstanding"),
     collectedPercent: customerTotal ? (received / customerTotal).toLocaleString("en-IN", { style: "percent", maximumFractionDigits: 2 }) : "—",
     paid: sum(payments, "amount"),
+    cashPaid: payments.reduce((total, payment) => total + (payment.netAmount ?? payment.amount), 0),
+    tds: sum(payments, "tds"),
+    deductions: sum(payments, "deduction"),
+    eligible: sum(sales, "eligibleCommission"),
     payable: sum(sales, "payable"),
   };
+}
+
+function payoutJournal(payment) {
+  const lines = [
+    ["Partner Commission Payable", payment.amount],
+    [payment.cashAccount || (payment.method === "Cash" ? "Cash" : "Bank"), -(payment.netAmount ?? payment.amount)],
+    ["TDS Payable", -(payment.tds || 0)],
+    [payment.deductionAccount, -(payment.deduction || 0)],
+  ];
+  return lines.filter(([, amount]) => amount).map(([account, amount]) => [
+    account, Math.max(0, amount), Math.max(0, -amount),
+  ]);
 }
 
 const accountFigures = (figures) => (
@@ -653,6 +675,8 @@ function profileFields(agent, { agents, settings }) {
         .filter((partner) => partner.id !== agent?.id)
         .map((partner) => [partner.id, partner.name + " (" + partner.id + ")"]),
     ], agent?.sponsorId ?? ""),
+    field("Plot sales target (total plots)", "plotTarget", agent?.plotTarget, "number",
+      'min="1" max="999999" step="1"'),
     field(
       "Commission percentage",
       "rate",
@@ -683,8 +707,10 @@ export function mountSalesCommission(
     data: null,
     tables: {},
     profile: selectedPartnerId || "",
+    profileSection: "",
     assignment: "",
     settlement: "",
+    paymentPartner: "",
     dialog: null,
     credential: null,
     month: "",
@@ -710,6 +736,7 @@ export function mountSalesCommission(
         "Refunds",
         "Sale value",
         "Development charges",
+        "Total customer cost",
         "Customer paid",
         "Commission base",
         "Outstanding",
@@ -731,7 +758,10 @@ export function mountSalesCommission(
           </>,
           sale.plotNumber,
         ),
-        [sale.customer, sale.customerContact].filter(Boolean).join(" · "),
+        sale.bookingId ? cell(
+          control(sale.customer || "Open customer ledger", "open-buyer-ledger", sale.bookingId),
+          [sale.customer, sale.customerContact].filter(Boolean).join(" · "),
+        ) : [sale.customer, sale.customerContact].filter(Boolean).join(" · "),
         sale.bookedDate,
         sale.soldDate,
         monetaryCell(sale.total),
@@ -739,6 +769,7 @@ export function mountSalesCommission(
         monetaryCell(sale.refund),
         monetaryCell(sale.net),
         monetaryCell(sale.developmentCharges || 0),
+        monetaryCell(sale.net + (sale.developmentCharges || 0)),
         monetaryCell(sale.received),
         monetaryCell(sale.commissionBase),
         monetaryCell(sale.outstanding),
@@ -770,8 +801,12 @@ export function mountSalesCommission(
         "Partner",
         "Project / Plot",
         "Method",
+        "Cash / bank account",
         "Reference",
-        "Amount",
+        "Gross settlement",
+        "TDS",
+        "Deductions",
+        "Net payment",
         "Recorded by",
         "Notes",
         "Actions",
@@ -783,13 +818,18 @@ export function mountSalesCommission(
           payment.agentId,
         [payment.project, payment.plotNumber].filter(Boolean).join(" / "),
         payment.method,
+        payment.cashAccount || "",
         payment.reference,
         monetaryCell(payment.amount),
+        monetaryCell(payment.tds),
+        monetaryCell(payment.deduction),
+        monetaryCell(payment.netAmount ?? payment.amount),
         payment.by,
         payment.notes,
         cell(
           staffList([
-            control("Receipt", "receipt", payment.id),
+            control("Voucher", "receipt", payment.id),
+            payment.supportingDocumentName && control("Download proof", "payment-proof", payment.id),
             admin &&
             payment.amount > 0 &&
             !state.data.payments.some((item) => item.reversalOf === payment.id)
@@ -864,10 +904,10 @@ export function mountSalesCommission(
     panel(
       "Today's motivation",
       <>
-        <p className="daily-line">{state.data.motivation.text}</p>
-        <p className="hint">
+        <p className="daily-line">{state.data.motivation?.text || "No motivation message for today."}</p>
+        {state.data.motivation && <p className="hint">
           {"Day " + state.data.motivation.day + " of " + state.data.motivation.of}
-        </p>
+        </p>}
       </>,
     );
   function agentProfile(agent) {
@@ -880,10 +920,7 @@ export function mountSalesCommission(
         (payment) => payment.agentId === agent.id,
       ),
     };
-    const filtered = filterSales(data, state.profileFilters);
     const totals = partnerAccountTotals(data.assignments, data.payments);
-    const parent = state.data.agents.find((item) => item.id === agent.sponsorId);
-    const coPartners = state.data.agents.filter((item) => item.sponsorId === agent.id);
     const pairs = [
       ["Partner ID", agent.id],
       ["Mobile", agent.mobile],
@@ -898,6 +935,7 @@ export function mountSalesCommission(
       ["Account status", agent.active ? "Active" : "Inactive"],
     ];
     return staffList([
+      control("Choose another partner", "agents-back"),
       panel(
         agent.name,
         <dl className="sales-profile">
@@ -917,6 +955,7 @@ export function mountSalesCommission(
         {panel("Sales performance", accountFigures([
           ["Assigned plots", totals.plots],
           ["Plots sold", totals.sold],
+          ["Plot target progress", plotTargetProgress(agent, totals.sold)],
           ["Total plot area", totals.area.toLocaleString("en-IN") + " sq ft"],
           ["Total customer cost", money(totals.customerTotal)],
           ["Customer payments received", money(totals.received)],
@@ -925,14 +964,59 @@ export function mountSalesCommission(
         ]))}
         {panel("Commission and payouts", accountFigures([
           ["Commission earned on customer payments", money(totals.generated)],
-          ["Commission paid to partner (net)", money(totals.paid)],
+          ["Eligible commission", money(totals.eligible)],
+          ["Gross commission settled", money(totals.paid)],
+          ["TDS withheld", money(totals.tds)],
+          ["Other deductions", money(totals.deductions)],
+          ["Commission paid to partner (net)", money(totals.cashPaid)],
           ["Commission remaining", money(totals.pending)],
           ["Commission payable now", money(totals.payable)],
           ["Commission recoverable", money(totals.recovery)],
+          ["Last payout", showDate(data.payments.reduce((latest, payment) => payment.amount > 0 && payment.date > latest ? payment.date : latest, "")) || "—"],
         ]))}
       </div>,
-      parent && panel("Parent partner", control(parent.name, "profile", parent.id)),
-      coPartners.length > 0 && panel("Co-partners", staffList(coPartners.map((item) => control(item.name, "profile", item.id)))),
+      panel("Partner details", form("profile-section", select("Show details", "profileSection", [
+        ["", "Summary only"],
+        ["sales", "Sales and project breakdown"],
+        ["payments", "Payment history and ledger"],
+        ["team", "Parent partner and team hierarchy"],
+        ["tasks", "Saved tasks"],
+        ["edit", "Edit partner details"],
+        ["account", "Partner account actions"],
+      ], state.profileSection), "Open details")),
+      profileDetails(agent, data),
+    ]);
+  }
+  function profileDetails(agent, data) {
+    const filtered = filterSales(data, state.profileFilters);
+    if (state.profileSection === "team") {
+      const parent = state.data.agents.find((item) => item.id === agent.sponsorId);
+      return staffList([parent && panel("Parent partner", control(parent.name, "profile", parent.id)), teamHierarchy(agent)]);
+    }
+    if (state.profileSection === "tasks") return taskTable(state.data.tasks.filter((task) => task.agentId === agent.id));
+    if (state.profileSection === "edit") {
+      return panel("Edit partner", form("edit-agent", profileFields(agent, state.data), "Save profile", agent.id));
+    }
+    if (state.profileSection === "account") {
+      return panel("Partner account actions", staffList([
+        <OpenPartnerButton id={agent.id} name={agent.name} />,
+        control("Account management", "account", agent.id),
+        control("Export partner directory", "export-partner-directory"),
+        control(agent.active ? "Deactivate" : "Activate", "active", agent.id),
+      ]));
+    }
+    if (state.profileSection === "payments") {
+      const payable = data.assignments.find((sale) => sale.payable > 0);
+      return staffList([
+        payable && control("Pay", "prepare-payment", payable.id),
+        state.settlement && paymentForm(data.assignments),
+        filterForm(state.profileFilters, []),
+        paymentTable("profile-payments", filtered.payments),
+        control("Export partner ledger", "export-payment-ledger", agent.id),
+      ]);
+    }
+    if (state.profileSection !== "sales") return "";
+    return staffList([
       filterForm(state.profileFilters, []),
       chart(filtered.sales, state.month),
       table(
@@ -948,8 +1032,37 @@ export function mountSalesCommission(
         ]),
       ),
       saleTable("profile-sales", filtered.sales),
-      paymentTable("profile-payments", filtered.payments),
     ]);
+  }
+  function teamHierarchy(agent) {
+    const seen = new Set([agent.id]);
+    const members = [{ id: agent.id, depth: 0 }];
+    for (const member of members) {
+      for (const child of state.data.agents.filter((item) => item.sponsorId === member.id)) {
+        if (seen.has(child.id)) continue;
+        seen.add(child.id);
+        members.push({ id: child.id, depth: member.depth + 1, agent: child });
+      }
+    }
+    const downline = new Set(members.slice(1).map((member) => member.id));
+    const team = summarize(state.data.assignments.filter((sale) => downline.has(sale.agentId)));
+    return staffList([accountFigures([
+      ["Direct co-partners", members.filter((member) => member.depth === 1).length],
+      ["Indirect co-partners", members.filter((member) => member.depth > 1).length],
+      ["Plots sold by team", team.sold],
+      ["Team sales", money(team.revenue)],
+      ["Commission earned by team members", money(team.generated)],
+    ]), table("profile-team", "Team members", [
+      "Partner", "Level from selected partner", "Sponsor", "Status", "Plots sold", "Target progress", "Own commission", "Actions",
+    ], members.slice(1).map(({ id, depth, agent: member }) => {
+      const totals = summarize(state.data.assignments.filter((sale) => sale.agentId === id));
+      return [
+        member.name + " (" + id + ")", depth,
+        state.data.agents.find((item) => item.id === member.sponsorId)?.name || member.sponsorId,
+        member.active ? "Active" : "Inactive", totals.sold, plotTargetProgress(member, totals.sold), monetaryCell(totals.generated),
+        cell(control("View profile", "profile", id)),
+      ];
+    }))]);
   }
   function assignmentForm() {
     const data = state.data,
@@ -1101,49 +1214,15 @@ export function mountSalesCommission(
         ]),
     );
   }
-  function commissionTable() {
-    return table(
-      "commissions",
-      "Commission register",
-      [
-        "Partner",
-        "Project",
-        "Plot",
-        "Customer paid",
-        "Commission base",
-        "Rate",
-        "Commission earned",
-        "Commission paid",
-        "Pending",
-        "Payable now",
-        "Recoverable",
-        "Status",
-        "Actions",
-      ],
-      state.data.assignments.map((sale) => [
-        sale.agentName,
-        sale.project,
-        sale.plotNumber,
-        monetaryCell(sale.received),
-        monetaryCell(sale.commissionBase),
-        percentageCell(sale.rate),
-        monetaryCell(sale.earned),
-        monetaryCell(sale.paid),
-        monetaryCell(sale.pending),
-        monetaryCell(sale.payable),
-        monetaryCell(sale.recovery),
-        cell(badge(sale.status), sale.status),
-        cell(control("Review", "review", sale.id)),
-      ]),
-    );
-  }
-  function paymentForm() {
-    const payable = state.data.assignments.filter((sale) => sale.payable > 0);
+  function paymentForm(sales = state.data.assignments) {
+    const payable = sales.filter((sale) => sale.payable > 0);
+    const selected = payable.find((sale) => sale.id === state.settlement);
+    const payoutAccounts = (state.data.payoutAccounts || []).filter((account) => account.active);
     if (!payable.length)
       return panel(
         "Record commission payment",
         <div className="empty">
-          Approved commissions with an eligible balance appear here.
+          No commission is payable now. Review the status and reason in the payout list.
         </div>,
       );
     return panel(
@@ -1152,7 +1231,7 @@ export function mountSalesCommission(
         "payment",
         staffList([
           select(
-            "Approved commission",
+            "Payable commission",
             "id",
             [
               ["", "Select a commission"],
@@ -1161,24 +1240,69 @@ export function mountSalesCommission(
                 `${sale.agentName} · ${sale.project} / ${sale.plotNumber} (${money(sale.payable)})`,
               ]),
             ],
-            state.settlement,
+            selected?.id ?? "",
             "required",
           ),
           field(
-            "Amount (₹)",
+            "Gross commission settlement (₹)",
             "amount",
             "",
             "number",
             'required min=".01" step=".01"',
           ),
           select("Payment method", "method", methods),
+          payoutAccounts.length ? select("Cash or bank ledger", "cashAccountId", [
+            ["", "Select an account"],
+            ...payoutAccounts.map((account) => [account.id, account.type + " · " + account.name]),
+          ], "", "required") : field("Cash or bank ledger name", "cashAccount", "", "text", "maxlength=100"),
+          field("Approved TDS amount (₹)", "tds", "", "number", 'min="0" step=".01"'),
+          field("Other approved deduction (₹)", "deduction", "", "number", 'min="0" step=".01"'),
+          field("Deduction ledger account", "deductionAccount", "", "text", "maxlength=100"),
           field("Payment date", "date", dateISO(), "date", "required"),
           field("Reference number", "reference", "", "text", "maxlength=140"),
-          notes("Notes", "notes", "", "maxlength=500"),
+          notes("Notes or deduction approval reference", "notes", "", "maxlength=500"),
+          field("Supporting document (PDF, JPG or PNG, up to 2 MB)", "supportingDocument", "", "file",
+            'accept="application/pdf,image/jpeg,image/png"'),
+          <p className="hint" aria-live="polite" data-net-payout>Net payment updates as you enter the amounts.</p>,
         ]),
         "Record payment",
       ),
     );
+  }
+  function payoutAccountMaster(data) {
+    return <details className="panel sales-panel" open={state.payoutLedgersOpen}
+      onToggle={(event) => { state.payoutLedgersOpen = event.currentTarget.open; }}>
+      <summary className="panel-head">Manage cash and bank ledgers</summary>
+      <div className="panel-body">
+        {form("payout-account-create", staffList([
+          field("Ledger name", "name", "", "text", "required maxlength=100"),
+          select("Type", "type", ["Cash", "Bank"]),
+        ]), "Add ledger")}
+        {table("payout-accounts", "Saved payout ledgers", ["Ledger", "Type", "Net paid", "Status", "Actions"],
+          (data.payoutAccounts || []).map((account) => [
+            account.name, account.type,
+            monetaryCell(data.payments.filter((payment) => payment.cashAccountId === account.id)
+              .reduce((sum, payment) => sum + (payment.netAmount ?? payment.amount), 0)),
+            account.active ? "Active" : "Archived",
+            cell(control(account.active ? "Archive" : "Reactivate", "payout-account-status", account.id)),
+          ]))}
+      </div>
+    </details>;
+  }
+  function payoutQueue(key, sales) {
+    return table(key, "Commission payout status", [
+      "Partner", "Project / Plot", "Payment plan", "Customer paid", "Earned", "Eligible", "Paid", "Payable now", "Status", "Action",
+    ], sales.map((sale) => [
+      sale.agentName, [sale.project, sale.plotNumber].filter(Boolean).join(" / "), sale.installmentPlan ? "EMI" : "Full payment",
+      monetaryCell(sale.received), monetaryCell(sale.earned), monetaryCell(sale.eligibleCommission),
+      monetaryCell(sale.paid), monetaryCell(sale.payable),
+      sale.payable > 0 ? "Ready for payment" : sale.status === "Awaiting eligibility"
+        ? "Waiting for customer payment or policy milestone" : sale.status,
+      cell(staffList([
+        sale.payable > 0 && control("Pay", "prepare-payment", sale.id),
+        control("Payout controls", "review", sale.id),
+      ])),
+    ]));
   }
   function settingsForm() {
     const settings = state.data.settings;
@@ -1278,16 +1402,15 @@ export function mountSalesCommission(
                   "Decision",
                   "decision",
                   [
-                    "Approved",
+                    ["Automatic", "Resume automatic payouts"],
                     "On Hold",
                     "Rejected",
                     "Cancelled",
-                    "Pending Approval",
                   ],
-                  sale.state,
+                  ["On Hold", "Rejected", "Cancelled"].includes(sale.state) ? sale.state : "Automatic",
                 ),
                 notes(
-                  "Reason for hold, rejection, cancellation or releasing approval",
+                  "Reason for the payout status change",
                   "reason",
                   sale.reason,
                   "maxlength=500",
@@ -1470,92 +1593,21 @@ export function mountSalesCommission(
       ]);
     } else if (section === "agents") {
       const agent = data.agents.find((item) => item.id === state.profile);
-      content = agent
-        ? staffList([
-            control("All partners", "agents-back"),
-            <OpenPartnerButton id={agent.id} name={agent.name} />,
-            agentProfile(agent),
-            taskTable(data.tasks.filter((task) => task.agentId === agent.id)),
-            panel(
-              "Edit partner",
-              form(
-                "edit-agent",
-                profileFields(agent, data),
-                "Save profile",
-                agent.id,
-              ),
-            ),
-          ])
-        : table(
-            "agents",
-            "Partners & Co Partners",
-            [
-              "Partner",
-              "Designation",
-              "Parent partner",
-              "Rate",
-              "Customer paid",
-              "Customer balance",
-              "Commission earned",
-              "Commission paid",
-              "Commission remaining",
-              "Payable now",
-              "Status",
-              "Actions",
-            ],
-            data.agents.map((item) => {
-              const totals = partnerAccountTotals(
-                data.assignments.filter((sale) => sale.agentId === item.id),
-                data.payments.filter((payment) => payment.agentId === item.id),
-              );
-              return [
-                item.name + " (" + item.id + ")",
-                item.sponsorId ? "Co Partner" : item.designation,
-                data.agents.find((partner) => partner.id === item.sponsorId)?.name || "",
-                percentageCell(item.rate),
-                monetaryCell(totals.received),
-                monetaryCell(totals.balance),
-                monetaryCell(totals.generated),
-                monetaryCell(totals.paid),
-                monetaryCell(totals.pending),
-                monetaryCell(totals.payable),
-                cell(
-                  badge(item.active ? "Active" : "Inactive"),
-                  item.active ? "Active" : "Inactive",
-                ),
-                cell(
-                  staffList([
-                    <OpenPartnerButton id={item.id} name={item.name} />,
-                    control("View details", "profile", item.id),
-                    control("Account", "account", item.id),
-                    control(item.active ? "Deactivate" : "Activate", "active", item.id),
-                  ]),
-                ),
-              ];
-            }),
-          );
-    } else if (section === "tasks")
-      content = staffList([
-        panel(
-          "Assign a task",
-          form(
-            "add-task",
-            staffList([
-              select("Partner", "agentId", [
-                ["all", "All active partners"],
-                ...data.agents.map((item) => [item.id, item.name + " (" + item.id + ")"]),
-              ]),
-              field("Task", "title", "", "text", "required maxlength=140"),
-              field("Due date", "due", "", "date"),
-              notes("Details", "details", "", "maxlength=500"),
-            ]),
-            "Assign task",
-          ),
-        ),
-        taskTable(data.tasks),
+      content = agent ? agentProfile(agent) : staffList([
         motivationPanel(),
+        panel("Find a partner or co-partner",
+          <form className="action-row" data-sales-form="select-profile">
+            {field("Search by name, ID or mobile", "partnerQuery", "", "search", 'data-sales-filter="partnerId"')}
+            {select("Partner or co-partner", "partnerId", [
+              ["", "Select a partner"],
+              ...data.agents.map((item) => [
+                item.id,
+                [item.name, item.id, item.sponsorId ? "Co Partner" : item.designation, item.mobile].filter(Boolean).join(" · "),
+              ]),
+            ])}
+          </form>),
       ]);
-    else if (section === "create")
+    } else if (section === "create")
       content = panel(
         "Create partner account",
         form(
@@ -1578,12 +1630,36 @@ export function mountSalesCommission(
         saleTable("assigned-sales", data.assignments, true),
         availableTransactions(),
       ]);
-    else if (section === "commissions") content = commissionTable();
-    else if (section === "payments")
+    else if (section === "payments") {
+      const partner = state.paymentPartner;
+      const sales = data.assignments.filter((sale) => !partner || sale.agentId === partner);
+      const payments = data.payments.filter((payment) => !partner || payment.agentId === partner);
+      const totals = partnerAccountTotals(sales, payments);
       content = staffList([
-        paymentForm(),
-        paymentTable("payments", data.payments),
+        panel("Partner payments overview", staffList([
+          form("payment-partner", select("Partner", "agentId", [
+            ["", "All partners"],
+            ...data.agents.map((agent) => [agent.id, agent.name + " (" + agent.id + ")"]),
+          ], partner), "Apply filter"),
+          accountFigures([
+            ["Earned commission", money(totals.generated)],
+            ["Gross commission settled", money(totals.paid)],
+            ["TDS withheld (net of reversals)", money(totals.tds)],
+            ["Other deductions", money(totals.deductions)],
+            ["Commission paid (net)", money(totals.cashPaid)],
+            ["Commission outstanding", money(totals.pending)],
+            ["Payable now", money(totals.payable)],
+            ["Recoverable", money(totals.recovery)],
+          ]),
+        ])),
+        paymentForm(sales),
+        payoutQueue("payout-status", sales),
+        paymentTable("payments", payments),
+        control("Export partner ledger", "export-payment-ledger", partner),
+        control("Export payout journal", "export-payout-journal", partner),
+        payoutAccountMaster(data),
       ]);
+    }
     else if (section === "settings")
       content = staffList([
         settingsForm(),
@@ -1741,6 +1817,14 @@ export function mountSalesCommission(
     state.data = await api("/api/sales-commission");
     render();
   }
+  function openProfile(id) {
+    state.profile = id;
+    state.profileSection = "";
+    state.profileFilters = {};
+    state.settlement = "";
+    state.tables = {};
+    render();
+  }
   // Somebody else saved something: show it, unless a form is open here.
   window.addEventListener(updateEvent, () => {
     if (state.data && !busy && !state.dialog) refresh().catch(() => {});
@@ -1754,6 +1838,7 @@ export function mountSalesCommission(
     state.dialog = null;
     if (payload.action === "settings") state.settingsDraft = undefined;
     if (payload.action === "assignment") state.assignment = "";
+    if (payload.action === "payment") state.settlement = "";
     await refresh();
     if (root.isConnected) notify("Sales records saved.");
   }
@@ -1778,6 +1863,14 @@ export function mountSalesCommission(
     "input",
     (event) => {
       const input = event.target;
+      const payment = input.closest('[data-sales-form="payment"]');
+      if (payment && ["amount", "tds", "deduction"].includes(input.name)) {
+        const paise = (name) => Math.round(Number(payment.elements[name].value) * 100);
+        const gross = paise("amount");
+        const net = gross - paise("tds") - paise("deduction");
+        payment.querySelector("[data-net-payout]").textContent =
+          gross > 0 && net <= 0 ? "TDS and deductions must be less than gross commission." : "Net payment: " + money(net);
+      }
       const filter = input.dataset.salesFilter;
       if (filter) {
         const select = input.form.elements[filter],
@@ -1790,6 +1883,20 @@ export function mountSalesCommission(
           );
       }
       if (input.closest('[data-sales-form="assignment"]')) updatePreview();
+    },
+    { signal },
+  );
+  root.addEventListener(
+    "change",
+    (event) => {
+      const select = event.target;
+      const action = select.form?.dataset.salesForm;
+      if (action === "select-profile" && select.name === "partnerId" && select.value) {
+        openProfile(select.value);
+      } else if (action === "profile-section" && select.name === "profileSection") {
+        state.profileSection = select.value;
+        render();
+      }
     },
     { signal },
   );
@@ -1810,10 +1917,24 @@ export function mountSalesCommission(
         action = element.dataset.salesForm;
       if (!action) return;
       event.preventDefault();
+      if (action === "select-profile") return;
       if (busy || !element.reportValidity()) return;
       const entries = new FormData(element),
         payload = Object.fromEntries(entries);
       const id = element.dataset.id;
+      if (action === "profile-section") {
+        state.profileSection = payload.profileSection;
+        render();
+        return;
+      }
+      if (action === "payment-partner") {
+        state.paymentPartner = payload.agentId;
+        state.settlement = "";
+        delete state.tables["payout-status"];
+        delete state.tables.payments;
+        render();
+        return;
+      }
       if (action === "profile-filter" || action === "report-filter") {
         if (
           payload.period === "custom" &&
@@ -1860,6 +1981,20 @@ export function mountSalesCommission(
       const button = event.submitter;
       if (button) button.disabled = true;
       try {
+        if (action === "payment") {
+          const file = payload.supportingDocument;
+          delete payload.supportingDocument;
+          if (file?.size) {
+            if (file.size > 2097152) throw new Error("The supporting document must be 2 MB or smaller.");
+            const data = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result).split(",")[1]);
+              reader.onerror = () => reject(new Error("The supporting document could not be read."));
+              reader.readAsDataURL(file);
+            });
+            payload.supportingDocument = { name: file.name, type: file.type, data };
+          }
+        }
         await send({ ...payload, action });
         if (action === "create-agent" && root.isConnected)
           root.querySelector('[data-sales-form="create-agent"]')?.reset();
@@ -1879,6 +2014,49 @@ export function mountSalesCommission(
       if (!button) return;
       const { salesAction: action, id, index } = button.dataset;
       try {
+        if (action === "payout-account-status") {
+          const account = state.data.payoutAccounts.find((item) => item.id === id);
+          await send({ action, id, active: !account.active });
+          return;
+        }
+        if (action === "open-buyer-ledger") {
+          navigateTo("customer-ledger", { selectedId: id });
+          return;
+        }
+        if (action === "export-payment-ledger") {
+          exportSalesExcel(makeReport(state.data, { agent: id }, "ledger"));
+          return;
+        }
+        if (action === "export-partner-directory") {
+          const { agents, assignments, payments } = state.data;
+          exportSalesExcel({
+            title: "Partners & Co Partners",
+            columns: ["Partner ID", "Name", "Parent ID", "Designation", "Level", "Mobile", "Email", "Rate", "Plots sold", "Target progress", "Customer paid (₹)", "Customer balance (₹)", "Commission earned (₹)", "Commission paid (₹)", "Commission remaining (₹)", "Payable now (₹)", "Status"],
+            rows: agents.map((agent) => {
+              const totals = partnerAccountTotals(assignments.filter((sale) => sale.agentId === agent.id),
+                payments.filter((payment) => payment.agentId === agent.id));
+              return [
+                agent.id, agent.name, agent.sponsorId, agent.sponsorId ? "Co Partner" : agent.designation,
+                agent.level, agent.mobile, agent.email, percent(agent.rate), totals.sold, plotTargetProgress(agent, totals.sold),
+                ...[totals.received, totals.balance, totals.generated, totals.paid, totals.pending, totals.payable].map((amount) => amount / 100),
+                agent.active ? "Active" : "Inactive",
+              ];
+            }),
+          });
+          return;
+        }
+        if (action === "export-payout-journal") {
+          exportSalesExcel({
+            title: "Partner payout journal",
+            columns: ["Voucher", "Date", "Partner", "Account", "Debit (₹)", "Credit (₹)"],
+            rows: state.data.payments.filter((payment) => !id || payment.agentId === id).flatMap((payment) =>
+              payoutJournal(payment).map(([account, debit, credit]) => [
+                payment.id, payment.date, state.data.agents.find((agent) => agent.id === payment.agentId)?.name || payment.agentId,
+                account, debit / 100, credit / 100,
+              ])),
+          });
+          return;
+        }
         if (action === "view-password") {
           const result = await api("/api/sales-commission", {
             method: "POST",
@@ -1906,8 +2084,13 @@ export function mountSalesCommission(
           state.tables[id].page += action === "page-prev" ? -1 : 1;
         else if (action === "month") state.month = id;
         else if (action === "profile" || action === "agents-back") {
-          state.profile = action === "profile" ? id : "";
-          state.profileFilters = {};
+          openProfile(action === "profile" ? id : "");
+          return;
+        } else if (action === "prepare-payment") {
+          state.settlement = id;
+          render();
+          root.querySelector('[data-sales-form="payment"]')?.scrollIntoView({ block: "center" });
+          return;
         } else if (action === "account") {
           location.hash = salesModulePrefix + "accounts";
           return;
@@ -1959,6 +2142,16 @@ export function mountSalesCommission(
         } else if (action === "remove-rate") {
           updateRates(button.closest(".sales-rate-row"));
           return;
+        } else if (action === "payment-proof") {
+          const { file } = await api("/api/sales-commission?paymentDocument=" + encodeURIComponent(id));
+          const bytes = Uint8Array.from(atob(file.data), (char) => char.charCodeAt(0));
+          const url = URL.createObjectURL(new Blob([bytes], { type: file.type }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = file.name;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          return;
         } else if (action === "receipt") {
           const payment = state.data.payments.find((item) => item.id === id),
             sale = state.data.assignments.find(
@@ -1968,12 +2161,12 @@ export function mountSalesCommission(
             {
               title:
                 payment.amount < 0
-                  ? "Commission reversal receipt"
-                  : "Commission payment receipt",
+                  ? "Commission reversal voucher"
+                  : "Commission payment voucher",
               columns: ["Field", "Value"],
               moneyField: "Amount",
               rows: [
-                ["Transaction ID", payment.id],
+                ["Voucher / transaction ID", payment.id],
                 [
                   "Partner",
                   state.data.agents.find(
@@ -1982,8 +2175,15 @@ export function mountSalesCommission(
                 ],
                 ["Project", payment.project || sale?.project],
                 ["Plot", payment.plotNumber || sale?.plotNumber],
-                ["Date", payment.date],
-                ["Amount", money(payment.amount)],
+                ["Date", dateDisplay(payment.date)],
+                ...(payment.reversalOf ? [["Reverses voucher", payment.reversalOf]] : []),
+                ["Gross settlement", money(payment.amount)],
+                ["TDS", money(payment.tds)],
+                ["Other deductions", money(payment.deduction)],
+                ["Amount", money(payment.netAmount ?? payment.amount)],
+                ...payoutJournal(payment).map(([account, debit, credit]) => [
+                  account, debit ? "Debit " + money(debit) : "Credit " + money(credit),
+                ]),
                 ["Method", payment.method],
                 ["Reference", payment.reference],
                 ["Recorded by", payment.by],
