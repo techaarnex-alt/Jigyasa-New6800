@@ -161,3 +161,45 @@ test("an open partner account shows the partner's menu, blocks changes and resto
     delete globalThis.window;
   }
 });
+
+test("the admin partners section shows account balances and keeps each payout history scoped", async () => {
+  const { mountSalesCommission } = await vite.ssrLoadModule("/components/software/SalesCommissionViews.jsx");
+  const previousWindow = globalThis.window;
+  globalThis.window = new EventTarget();
+  const root = Object.assign(new EventTarget(), { isConnected: true, querySelector: () => null });
+  const agent = { id: "a", name: "Main Partner", rate: 500 };
+  const coPartner = { id: "b", name: "Co Partner", sponsorId: "a", rate: 250 };
+  const sale = { id: "plot-a", agentId: "a", bookedDate: "2026-12-01", soldDate: "",
+    saleStatus: "Booked", status: "Partially Paid", project: "Park", net: 10000000,
+    received: 6600000, outstanding: 3400000, earned: 330000, paid: 100000, pending: 230000, payable: 230000 };
+  const payments = [
+    { id: "pay-a", agentId: "a", assignmentId: sale.id, date: "2026-12-02", amount: 120000, reference: "BANK-A" },
+    { id: "rev-a", agentId: "a", assignmentId: sale.id, date: "2026-12-04", amount: -20000, reversalOf: "pay-a" },
+    { id: "pay-b", agentId: "b", date: "2026-12-03", amount: 890000, reference: "BANK-B" },
+  ];
+  const data = { agents: [agent, coPartner], assignments: [sale], payments, tasks: [], settings: { defaultRate: 0 } };
+  async function markup(selectedPartnerId) {
+    const controller = new AbortController();
+    let html;
+    mountSalesCommission(root, { section: "agents", admin: true, selectedPartnerId, signal: controller.signal,
+      api: async () => data, renderContent: (content) => { html = renderToStaticMarkup(content); } });
+    await new Promise((resolve) => setImmediate(resolve));
+    controller.abort();
+    return html;
+  }
+  try {
+    const list = await markup("");
+    assert.match(list, /Commission remaining/);
+    assert.match(list, /₹2,300\.00/);
+    assert.match(list, /₹8,900\.00/);
+    const profile = await markup("a");
+    assert.match(profile, /Customer balance remaining<\/dt><dd>₹34,000\.00/);
+    assert.match(profile, /Commission paid to partner \(net\)<\/dt><dd>₹1,000\.00/);
+    assert.match(profile, /Commission remaining<\/dt><dd>₹2,300\.00/);
+    assert.match(profile, /BANK-A/);
+    assert.doesNotMatch(profile, /BANK-B/);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});

@@ -179,7 +179,6 @@ function openSubpage(slug){
 const IconMail = () => (<svg className="jit-i" viewBox="0 0 24 24" strokeWidth="1.6"><path d="M3 6h18v12H3z"/><path d="M3 7l9 6 9-6"/></svg>);
 const IconPhone = () => (<svg className="jit-i" viewBox="0 0 24 24" strokeWidth="1.6"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>);
 const IconPin = () => (<svg className="jit-i" viewBox="0 0 24 24" strokeWidth="1.6"><path d="M12 22s7-7.2 7-12a7 7 0 1 0-14 0c0 4.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.4"/></svg>);
-const IconShield = () => (<svg className="jit-i" viewBox="0 0 24 24" strokeWidth="1.6"><path d="M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>);
 const IconDoc = () => (<svg className="jit-i" viewBox="0 0 24 24" strokeWidth="1.6"><path d="M6 2h9l3 3v17H6z"/><path d="M14 2v4h4"/><path d="M9 12h6M9 16h6M9 9h3"/></svg>);
 const IconCoins = () => (<svg className="jit-i" viewBox="0 0 24 24" strokeWidth="1.6"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v6c0 1.7 2.7 3 6 3s6-1.3 6-3V7"/><path d="M3 13v4c0 1.7 2.7 3 6 3s6-1.3 6-3v-4"/><ellipse cx="17" cy="12" rx="4.5" ry="2.2"/></svg>);
 const IconUsers = () => (<svg className="jit-i" viewBox="0 0 24 24" strokeWidth="1.6"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14a5 5 0 0 1 5 5"/></svg>);
@@ -513,7 +512,6 @@ export function Hero(){
           <div className="jit-hero-stats jit-rise" style={{animationDelay:'.38s'}}>
             <div className="jit-hero-stat"><div className="num"><CountUp to={9} suffix="+"/></div><div className="lbl">Sites developed</div></div>
             <div className="jit-hero-stat"><div className="num"><CountUp to={500} suffix="+"/></div><div className="lbl">Families settled</div></div>
-            <div className="jit-hero-stat"><div className="num">2015</div><div className="lbl">ISO 9001 certified</div></div>
           </div>
         </div>
       </div>
@@ -551,7 +549,6 @@ export function About(){
           </div>
         <div className="jit-about-badge" data-reveal style={{"--d":".25s"}}>
           <div className="row"><span className="k">Entity</span><span className="v">Jigyasa Group Of Companies</span></div>
-          <div className="row"><span className="k">Certification</span><span className="v">ISO 9001:2015</span></div>
           <div className="row"><span className="k">Head Office</span><span className="v">Baraulikhalilabad, Lucknow</span></div>
           <div className="row"><span className="k">Focus</span><span className="v">Residential Plot Development</span></div>
         </div>
@@ -739,7 +736,6 @@ export function WhyUs(){
   const items=[
     {icon:<IconDoc/>, t:"A file for every plot", d:"Booking, payments, cheque clearance and registry status are logged against your plot."},
     {icon:<IconCoins/>, t:"Transparent EMI & charges", d:"Interest, PLC and deductions are disclosed at booking — not discovered later."},
-    {icon:<IconShield/>, t:"ISO 9001:2015 certified process", d:"Site creation, plot allotment and payment workflows follow a documented, audited standard."},
     {icon:<IconHeadset/>, t:"A follow-up team, not a hotline", d:"A dedicated coordinator reaches out proactively — registry due, possession due, and beyond."},
     {icon:<IconUsers/>, t:"A partner & promoter network", d:"Verified brokers mapped to specific sites, so you always know who represents us."},
   ];
@@ -906,7 +902,7 @@ export function Footer(){
         </div>
       </div>
       <div className="jit-wrap jit-foot-grid">
-        <div className="jit-footer-brand"><span className="jit-footer-logo"><img src="/assets/jigyasa-brand.jpg" alt="Jigyasa Group logo" loading="lazy"/></span><div><div className="fname">Jigyasa Group Of Companies</div><p className="desc">ISO 9001:2015 certified plot development, from site layout to registry and possession, based in Lucknow.</p></div></div>
+        <div className="jit-footer-brand"><span className="jit-footer-logo"><img src="/assets/jigyasa-brand.jpg" alt="Jigyasa Group logo" loading="lazy"/></span><div><div className="fname">Jigyasa Group Of Companies</div><p className="desc">Plot development in Lucknow, from site layout to registry and possession.</p></div></div>
         <div><h5>Company</h5><ul>
           <li><a href="#projects" onClick={(e)=>scrollToId(e,'#projects')}>Current Sites</a></li>
           <li><a href="#process" onClick={(e)=>scrollToId(e,'#process')}>How It Works</a></li>

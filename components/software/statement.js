@@ -8,20 +8,18 @@ import { plotArea, plotFinancials } from "./Plots.jsx";
 import { plotSides } from "./PlotCards.jsx";
 import { statementStyles } from "./printStyles.js";
 import { currencyInWords, formatPrintMoney } from "./printMoney.js";
-import { bookingPayments, company, date, money } from "./receipt.js";
+import { bookingPayments, company, date, money, paymentModeDetails } from "./receipt.js";
 import { esc, showNotice } from "./session.js";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const words = (value) => currencyInWords(formatPrintMoney(value));
-const text = (value) => esc(value || "—");
 
 // Payments oldest first, each with the balance left after it.
 export function statementRows({ rows, total, earlier }) {
   const list = rows.map((row) => ({
     date: row.date, receiptNo: row.receiptNo, mode: row.mode, amount: Number(row.amount), paidTotal: row.paidTotal,
     detail: row.id ? "Payment received" : "Booking amount",
-    reference: row.reference, bank: row.bank,
-    bankDate: row.bankDate,
+    modeDetails: paymentModeDetails(row),
     status: "Received",
   }));
   // Entered on the plot without a date, so it is shown on its own line instead of being guessed.
@@ -34,7 +32,7 @@ export function statementRows({ rows, total, earlier }) {
 
 const table = (columns, rows, foot = "") =>
   `<table><thead><tr>${columns.map(([label, kind]) => `<th class="${kind || ""}">${label}</th>`).join("")}</tr></thead>
-  <tbody>${rows.map((row) => `<tr>${row.map((value, index) => `<td class="${columns[index][1] || ""}">${text(value)}</td>`).join("")}</tr>`).join("")
+  <tbody>${rows.map((row) => `<tr>${row.map((value, index) => `<td class="${columns[index][1] || ""}">${esc(value ?? "")}</td>`).join("")}</tr>`).join("")
     || `<tr><td colspan="${columns.length}">No payment recorded yet.</td></tr>`}</tbody>${foot}</table>`;
 
 function cancelledPart(cancellation) {
@@ -58,11 +56,11 @@ function statementPage(record) {
   const plc = data.totalPrice ? moneyValue(data.plcAmount) || 0 : plotFinancials(plot).plcAmount || 0;
   const development = data.totalPrice ? moneyValue(data.developmentCharges) || 0 : 0;
   const area = plotArea(plot);
-  const lines = (items) => `<dl>${items.filter(Boolean).map(([label, value]) => `<dt>${esc(label)}</dt><dd>${text(value)}</dd>`).join("")}</dl>`;
+  const lines = (items) => `<dl>${items.filter(([, value]) => String(value ?? "").trim()).map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>`;
   const box = (label, value, kind = "") => `<div class="${kind}"><span>${label}</span><strong>${esc(value)}</strong></div>`;
 
   return `<main class="statement">
-    <header><div class="logo"><span><img src="${esc(window.location.origin)}/assets/jigyasa-brand.jpg" alt=""></span><div><strong>${company.brand}</strong><small>AN ISO : 9001 : 2015</small></div></div>
+    <header><div class="logo"><span><img src="${esc(window.location.origin)}/assets/jigyasa-brand.jpg" alt=""></span><div><strong>${company.brand}</strong></div></div>
     <div class="meta"><b>${company.legalName}</b><br>${company.address}<br>${company.phone} · ${company.email}</div></header>
     <h1>CLIENT PAYMENT STATEMENT</h1>
     <p class="asof">Statement date: <b>${esc(date(today()))}</b></p>
@@ -83,14 +81,14 @@ function statementPage(record) {
       cancellation ? box("Status", "Cancelled", "left") : box("Balance left", total ? money(balance) : "—", "left")}</section>
     ${total && (plc || development) ? `<p class="breakup">Total price = Plot ${esc(money(total - plc - development))}${plc ? ` + PLC ${esc(money(plc))}` : ""}${development ? ` + Development charges ${esc(money(development))}` : ""}</p>` : ""}
     <h2>Payment description</h2>
-    ${table([["Payment date"], ["Mode"], ["Cheque / UTR / reference"], ["Bank"], ["Receipt no."], ["Amount", "num"], ["Amount type"], ["Status"], ["Balance left", "num"]],
-      list.map((row) => [date(row.date || row.bankDate), row.mode, row.reference, row.bank, row.receiptNo, money(row.amount), row.detail, row.status, row.balance === null || cancellation ? "" : row.balance ? money(row.balance) : "Nil"]),
-      list.length ? `<tfoot><tr><td colspan="5">Total received</td><td class="num">${esc(money(received))}</td><td colspan="2">Balance left</td><td class="num">${total && !cancellation ? esc(balance ? money(balance) : "Nil") : "—"}</td></tr></tfoot>` : "")}
+    ${table([["Payment date"], ["Mode", "payment-mode"], ["Receipt no."], ["Amount", "num"], ["Amount type"], ["Status"], ["Balance left", "num"]],
+      list.map((row) => [date(row.date), [row.mode || "Not recorded", ...(row.modeDetails || []).map(([label, value]) => label + ": " + value)].join("\n"), row.receiptNo, money(row.amount), row.detail, row.status, row.balance === null || cancellation ? "" : row.balance ? money(row.balance) : "Nil"]),
+      list.length ? `<tfoot><tr><td colspan="3">Total received</td><td class="num">${esc(money(received))}</td><td colspan="2">${total && !cancellation ? "Balance left" : ""}</td><td class="num">${total && !cancellation ? esc(balance ? money(balance) : "Nil") : ""}</td></tr></tfoot>` : "")}
     <p class="words"><b>Received in words:</b> ${esc(words(received))}${total && !cancellation ? `<br><b>Balance in words:</b> ${esc(balance ? words(balance) : "Nil. Full payment received.")}` : ""}</p>
     ${cancellation ? cancelledPart(cancellation) : ""}
     ${emi?.plan ? `<p><b>EMI months remaining:</b> ${monthsRemaining} of ${emi.rows.length}</p>` : ""}
     <div class="signs"><div><span></span>Client signature</div><div><span></span>For ${company.brand}<br>Authorised signatory</div></div>
-    <footer>Cheque payments are subject to realisation. Please tell our office about any difference in this statement.</footer>
+    <footer>${list.some((row) => /^cheque$/i.test(String(row.mode).trim())) ? "Cheque payments are subject to realisation. " : ""}Please tell our office about any difference in this statement.</footer>
   </main>`;
 }
 

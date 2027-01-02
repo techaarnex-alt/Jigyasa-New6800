@@ -485,6 +485,32 @@ function performance(totals, sales) {
   ]);
 }
 
+function partnerAccountTotals(sales, payments) {
+  const active = sales.filter((sale) => sale.status !== "Cancelled");
+  const sum = (rows, field) => rows.reduce((total, row) => total + (Number(row[field]) || 0), 0);
+  const customerTotal = sum(active, "net") + sum(active, "developmentCharges");
+  const received = sum(active, "received");
+  return {
+    ...summarize(sales),
+    plots: active.length,
+    area: sum(active, "area"),
+    customerTotal,
+    received,
+    balance: sum(active, "outstanding"),
+    collectedPercent: customerTotal ? (received / customerTotal).toLocaleString("en-IN", { style: "percent", maximumFractionDigits: 2 }) : "—",
+    paid: sum(payments, "amount"),
+    payable: sum(sales, "payable"),
+  };
+}
+
+const accountFigures = (figures) => (
+  <dl className="sales-account-figures">
+    {figures.map(([label, amount]) => (
+      <div key={label}><dt>{label}</dt><dd>{amount}</dd></div>
+    ))}
+  </dl>
+);
+
 function chart(sales, active) {
   const monthly = rollup(sales, (row) =>
     (row.soldDate || row.bookedDate).slice(0, 7),
@@ -742,6 +768,7 @@ export function mountSalesCommission(
         "Date",
         "Transaction",
         "Partner",
+        "Project / Plot",
         "Method",
         "Reference",
         "Amount",
@@ -754,6 +781,7 @@ export function mountSalesCommission(
         payment.id,
         state.data.agents.find((agent) => agent.id === payment.agentId)?.name ||
           payment.agentId,
+        [payment.project, payment.plotNumber].filter(Boolean).join(" / "),
         payment.method,
         payment.reference,
         monetaryCell(payment.amount),
@@ -852,15 +880,17 @@ export function mountSalesCommission(
         (payment) => payment.agentId === agent.id,
       ),
     };
-    const filtered = filterSales(data, state.profileFilters),
-      summary = summarize(filtered.sales);
+    const filtered = filterSales(data, state.profileFilters);
+    const totals = partnerAccountTotals(data.assignments, data.payments);
+    const parent = state.data.agents.find((item) => item.id === agent.sponsorId);
+    const coPartners = state.data.agents.filter((item) => item.sponsorId === agent.id);
     const pairs = [
       ["Partner ID", agent.id],
       ["Mobile", agent.mobile],
       ["Email", agent.email],
       ["Address", agent.address],
       ["Joined", showDate(agent.joined)],
-      ["Designation", agent.designation],
+      ["Designation", agent.sponsorId ? "Co Partner" : agent.designation],
       ["Login ID", agent.username],
       ["Account created", dateDisplay(agent.accountCreated)],
       ["Last login", dateTime(agent.lastLogin)],
@@ -883,20 +913,32 @@ export function mountSalesCommission(
           )}
         </dl>,
       ),
+      <div className="sales-account-summary">
+        {panel("Sales performance", accountFigures([
+          ["Assigned plots", totals.plots],
+          ["Plots sold", totals.sold],
+          ["Total plot area", totals.area.toLocaleString("en-IN") + " sq ft"],
+          ["Total customer cost", money(totals.customerTotal)],
+          ["Customer payments received", money(totals.received)],
+          ["Customer balance remaining", money(totals.balance)],
+          ["Customer payment percentage", totals.collectedPercent],
+        ]))}
+        {panel("Commission and payouts", accountFigures([
+          ["Commission earned on customer payments", money(totals.generated)],
+          ["Commission paid to partner (net)", money(totals.paid)],
+          ["Commission remaining", money(totals.pending)],
+          ["Commission payable now", money(totals.payable)],
+          ["Commission recoverable", money(totals.recovery)],
+        ]))}
+      </div>,
+      parent && panel("Parent partner", control(parent.name, "profile", parent.id)),
+      coPartners.length > 0 && panel("Co-partners", staffList(coPartners.map((item) => control(item.name, "profile", item.id)))),
       filterForm(state.profileFilters, []),
-      panel("Sales and commission summary", staffList([
-        performance(summary, filtered.sales),
-        <dl className="sales-profile">
-          <div><dt>Booked and sold area</dt><dd>{filtered.sales.filter((sale) => sale.status !== "Cancelled").reduce((sum, sale) => sum + (Number(sale.area) || 0), 0).toLocaleString("en-IN")} sq ft</dd></div>
-          <div><dt>Customer balance</dt><dd>{money(filtered.sales.filter((sale) => sale.status !== "Cancelled").reduce((sum, sale) => sum + sale.outstanding, 0))}</dd></div>
-          <div><dt>Commission payable now</dt><dd>{money(filtered.sales.reduce((sum, sale) => sum + sale.payable, 0))}</dd></div>
-        </dl>,
-      ])),
       chart(filtered.sales, state.month),
       table(
         "project-profile",
         "Project-wise sales",
-        ["Project", "Booked", "Sold", "Revenue", "Paid"],
+        ["Project", "Booked", "Sold", "Revenue", "Commission paid"],
         rollup(filtered.sales, (sale) => sale.project).map((row) => [
           row.label,
           row.booked,
@@ -1432,8 +1474,8 @@ export function mountSalesCommission(
         ? staffList([
             control("All partners", "agents-back"),
             <OpenPartnerButton id={agent.id} name={agent.name} />,
-            taskTable(data.tasks.filter((task) => task.agentId === agent.id)),
             agentProfile(agent),
+            taskTable(data.tasks.filter((task) => task.agentId === agent.id)),
             panel(
               "Edit partner",
               form(
@@ -1451,36 +1493,46 @@ export function mountSalesCommission(
               "Partner",
               "Designation",
               "Parent partner",
-              "Mobile",
-              "Email",
               "Rate",
+              "Customer paid",
+              "Customer balance",
+              "Commission earned",
+              "Commission paid",
+              "Commission remaining",
+              "Payable now",
               "Status",
               "Actions",
             ],
-            data.agents.map((item) => [
-              item.name + " (" + item.id + ")",
-              item.sponsorId ? "Co Partner" : item.designation,
-              data.agents.find((partner) => partner.id === item.sponsorId)?.name || "",
-              item.mobile,
-              item.email,
-              percentageCell(item.rate),
-              cell(
-                badge(item.active ? "Active" : "Inactive"),
-                item.active ? "Active" : "Inactive",
-              ),
-              cell(
-                staffList([
-                  <OpenPartnerButton id={item.id} name={item.name} />,
-                  control("View / Edit", "profile", item.id),
-                  control("Account", "account", item.id),
-                  control(
-                    item.active ? "Deactivate" : "Activate",
-                    "active",
-                    item.id,
-                  ),
-                ]),
-              ),
-            ]),
+            data.agents.map((item) => {
+              const totals = partnerAccountTotals(
+                data.assignments.filter((sale) => sale.agentId === item.id),
+                data.payments.filter((payment) => payment.agentId === item.id),
+              );
+              return [
+                item.name + " (" + item.id + ")",
+                item.sponsorId ? "Co Partner" : item.designation,
+                data.agents.find((partner) => partner.id === item.sponsorId)?.name || "",
+                percentageCell(item.rate),
+                monetaryCell(totals.received),
+                monetaryCell(totals.balance),
+                monetaryCell(totals.generated),
+                monetaryCell(totals.paid),
+                monetaryCell(totals.pending),
+                monetaryCell(totals.payable),
+                cell(
+                  badge(item.active ? "Active" : "Inactive"),
+                  item.active ? "Active" : "Inactive",
+                ),
+                cell(
+                  staffList([
+                    <OpenPartnerButton id={item.id} name={item.name} />,
+                    control("View details", "profile", item.id),
+                    control("Account", "account", item.id),
+                    control(item.active ? "Deactivate" : "Activate", "active", item.id),
+                  ]),
+                ),
+              ];
+            }),
           );
     } else if (section === "tasks")
       content = staffList([

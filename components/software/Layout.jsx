@@ -138,7 +138,7 @@ function StaffSidebar() {
         </div>
       </nav>
       <div className="sidebar-foot">
-        <strong>ISO 9001:2015 CERTIFIED</strong>Baraulikhalilabad, Lucknow
+        Baraulikhalilabad, Lucknow
       </div>
     </aside>
   );
@@ -165,7 +165,7 @@ function StaffHeader() {
           <div>
             <div className="appbar-portal">{portal}</div>
             <div className="appbar-meta">
-              ISO 9001:2015 Certified — Baraulikhalilabad, Lucknow
+              Baraulikhalilabad, Lucknow
             </div>
           </div>
         </div>

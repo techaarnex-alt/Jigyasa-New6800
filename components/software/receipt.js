@@ -36,9 +36,21 @@ function bookingPlot(record, data) {
 
 function bookingReference(data) {
   if (data.paymentMode === "UPI") return { reference: data.upiTransactionId };
-  if (data.paymentMode === "Cheque") return { reference: data.chequeNumber, bank: data.chequeBank, bankDate: data.chequeDate };
-  if (data.paymentMode === "RTGS / NEFT") return { reference: data.bankUtr, bank: data.bankReceiverName, bankDate: data.bankTransferDate };
+  if (data.paymentMode === "Cheque") return { reference: data.chequeNumber, bank: data.chequeBank, branch: data.chequeBranch, bankDate: data.chequeDate };
+  if (data.paymentMode === "RTGS / NEFT") return { reference: data.bankUtr, bank: data.bankSenderName || data.bankReceiverName, bankDate: data.bankTransferDate };
   return {};
+}
+
+export function paymentModeDetails({ mode, reference, bank, branch, bankDate }) {
+  const method = String(mode || "").trim().toLowerCase();
+  const details = method === "cheque" ? [
+    ["Cheque no.", reference], ["Cheque date", date(bankDate)], ["Bank", bank], ["Branch", branch],
+  ] : method === "upi" ? [
+    ["UPI transaction ID", reference],
+  ] : /rtgs|neft|bank transfer/.test(method) ? [
+    ["UTR no.", reference], ["Transfer date", date(bankDate)], ["Bank", bank],
+  ] : [];
+  return details.filter(([, value]) => String(value ?? "").trim());
 }
 
 // Every payment with the total paid and the balance as they stood after it.
@@ -52,7 +64,7 @@ export function bookingPayments(record) {
   const rows = payments.toReversed().map((item) => {
     const paidTotal = after;
     after -= paise(item.amount);
-    return { ...item, bankDate: item.date, paidTotal: paidTotal / 100 };
+    return { ...item, paidTotal: paidTotal / 100 };
   }).toReversed();
   if (booking > 0)
     rows.unshift({ id: "", receiptNo: record.receiptNo, date: data.bookingDate, amount: booking / 100, mode: data.paymentMode, paidTotal: booking / 100, ...bookingReference(data) });
@@ -78,7 +90,7 @@ export function printReceipt(record, paymentId, popup) {
 
   popup.document.open();
   popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Payment Receipt ${esc(row.receiptNo)}</title><style>${eReceiptStyles}</style></head><body><main class="e-receipt">
-    <header><div class="logo"><span><img src="${esc(window.location.origin)}/assets/jigyasa-brand.jpg" alt=""></span><div><strong>${company.brand}</strong><small>AN ISO : 9001 : 2015</small></div></div>
+    <header><div class="logo"><span><img src="${esc(window.location.origin)}/assets/jigyasa-brand.jpg" alt=""></span><div><strong>${company.brand}</strong></div></div>
     <div class="meta"><b class="legal">${company.legalName}</b><br><b>Receipt No:</b> ${esc(row.receiptNo)}<br><b>Receipt Date:</b> ${esc(date(row.date))}<br><b>Project Name:</b> ${esc(project)}<br><b>Contact No:</b> ${company.receiptPhone}</div></header>
     <h1>PAYMENT e-RECEIPT</h1><hr>
     <section class="customer"><b>CUSTOMER ID:</b> ${esc(data.customerId || data.formNumber || record.id)}<br><strong>${esc(data.name || record.title)}</strong><br>${data.address ? esc(data.address) + "<br>" : ""}<b>MOBILE NO:</b> ${esc(data.mobile || "—")}</section><hr>
@@ -99,13 +111,11 @@ export function printReceipt(record, paymentId, popup) {
     <h2>PAYMENT DETAILS</h2>
     <p class="paid"><b>Paid Amount</b><span>${esc(money(row.amount))} (${esc(words)})</span></p>
     <section class="columns">${lines([
-      ["Payment Mode", String(row.mode || "").replace(" / ", "/")],
-      ["Chq/NEFT/RTGS No", row.reference],
+      ["Payment Mode", row.mode || "Not recorded"],
       ["Payee Name", company.legalName],
     ])}${lines([
-      ["Chq/NEFT/RTGS Date", row.mode === "Cash" ? "" : date(row.bankDate || row.date)],
-      ["Bank Name", row.bank],
-      ["Balance Amount", balance],
+      ...paymentModeDetails(row),
+      ...(total ? [["Balance Amount", balance]] : []),
     ])}</section><hr>
     <p class="welcome">Welcome To The ${company.legalName} &amp; Thank You For Associating With Us.</p>
     <p class="welcome">Your ${esc(status === "Booked" ? "Booked plot" : "plot")} is ${esc(plotName)} in ${esc(project)} and paid amount against your plot is total ${esc(money(row.paidTotal))}/-${total ? ` and balance amount is ${esc(balance)}/-` : ""}</p>

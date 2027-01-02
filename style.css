@@ -804,6 +804,28 @@ h3 {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.sales-account-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.sales-account-figures { margin: 0; }
+.sales-account-figures > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sales-account-figures > div:last-child { border-bottom: 0; }
+.sales-account-figures dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
 .sales-project-rates {
   min-width: 0;
   margin: 0;
@@ -3376,6 +3398,7 @@ textarea:focus {
   .summary .left strong, .late { color: #a32020; }
   table { width: 100%; border-collapse: collapse; }
   .statement table { font-size: 11px; }
+  .statement .payment-mode { white-space: pre-line; }
   thead { display: table-header-group; }
   tfoot { display: table-row-group; }
   tr { break-inside: avoid; }
