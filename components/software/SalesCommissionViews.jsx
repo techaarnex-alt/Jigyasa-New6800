@@ -1009,7 +1009,8 @@ export function mountSalesCommission(
       const payable = data.assignments.find((sale) => sale.payable > 0);
       return staffList([
         payable && control("Pay", "prepare-payment", payable.id),
-        state.settlement && paymentForm(data.assignments),
+        (!payable || state.settlement) && paymentForm(data.assignments),
+        payoutQueue("profile-payout-status", data.assignments),
         filterForm(state.profileFilters, []),
         paymentTable("profile-payments", filtered.payments),
         control("Export partner ledger", "export-payment-ledger", agent.id),
@@ -1222,7 +1223,14 @@ export function mountSalesCommission(
       return panel(
         "Record commission payment",
         <div className="empty">
-          No commission is payable now. Review the status and reason in the payout list.
+          {sales.length
+            ? "No commission is payable now. Each plot below shows why."
+            : "No plot is assigned to this partner selection. Assign a booking in Plot Sales Tracking first."}
+          <div className="action-row">
+            {sales.length ? (
+              <button type="button" className="btn btn-gold" disabled>Record payment</button>
+            ) : control("Open Plot Sales Tracking", "open-sales-tracking")}
+          </div>
         </div>,
       );
     return panel(
@@ -1296,13 +1304,26 @@ export function mountSalesCommission(
       sale.agentName, [sale.project, sale.plotNumber].filter(Boolean).join(" / "), sale.installmentPlan ? "EMI" : "Full payment",
       monetaryCell(sale.received), monetaryCell(sale.earned), monetaryCell(sale.eligibleCommission),
       monetaryCell(sale.paid), monetaryCell(sale.payable),
-      sale.payable > 0 ? "Ready for payment" : sale.status === "Awaiting eligibility"
-        ? "Waiting for customer payment or policy milestone" : sale.status,
+      payoutStatus(sale),
       cell(staffList([
-        sale.payable > 0 && control("Pay", "prepare-payment", sale.id),
+        sale.payable > 0 ? control("Pay", "prepare-payment", sale.id, "gold") :
+          <button type="button" className="btn btn-outline btn-small" disabled>Pay</button>,
         control("Payout controls", "review", sale.id),
       ])),
     ]));
+  }
+  function payoutStatus(sale) {
+    if (sale.payable > 0) return "Ready for payment";
+    if (["On Hold", "Rejected", "Cancelled"].includes(sale.status)) {
+      return [sale.status, sale.reason].filter(Boolean).join(" · ");
+    }
+    if (sale.recovery > 0) return "Excess payment to recover";
+    if (!sale.received) return sale.installmentPlan ? "Waiting for an EMI receipt" : "Waiting for a customer receipt";
+    if (!sale.earned) return "No commission earned on the recorded receipt";
+    if (sale.paid >= sale.earned) return sale.installmentPlan ? "Paid to date" : "Earned commission already paid";
+    if (sale.policy === "sale") return "Waiting for the sale to be confirmed";
+    if (sale.policy === "full-payment") return "Waiting for the customer to pay in full";
+    return "No eligible commission to pay";
   }
   function settingsForm() {
     const settings = state.data.settings;
@@ -2021,6 +2042,10 @@ export function mountSalesCommission(
         }
         if (action === "open-buyer-ledger") {
           navigateTo("customer-ledger", { selectedId: id });
+          return;
+        }
+        if (action === "open-sales-tracking") {
+          navigateTo(salesModulePrefix + "tracking");
           return;
         }
         if (action === "export-payment-ledger") {

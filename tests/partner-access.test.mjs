@@ -213,10 +213,14 @@ test("the admin partners section shows account balances and keeps each payout hi
     assert.doesNotMatch(history, /BANK-B/);
     assert.doesNotMatch(profile, /data-sales-action="prepare-payment"/);
     assert.match(history, /data-sales-action="prepare-payment"/);
-    const waiting = await markup("", "payments", [{ ...sale, status: "Awaiting eligibility", payable: 0 }]);
+    const waiting = await markup("", "payments", [{ ...sale, status: "Awaiting eligibility", policy: "full-payment", payable: 0 }]);
     assert.match(waiting, /No commission is payable now/);
-    assert.match(waiting, /Waiting for customer payment or policy milestone/);
+    assert.match(waiting, /Waiting for the customer to pay in full/);
+    assert.match(waiting, /disabled="">Pay<\/button>/);
     assert.match(waiting, /data-sales-action="review"/);
+    const noBooking = await markup("", "payments", []);
+    assert.match(noBooking, /No plot is assigned/);
+    assert.match(noBooking, /Open Plot Sales Tracking/);
     const payable = await markup("", "payments");
     assert.match(payable, /data-sales-form="payment"/);
     assert.match(payable, /Ready for payment/);
